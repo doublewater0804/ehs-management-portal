@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>環保大小事及例行工作 Dashboard｜Firebase版 V1.4.1</title>
+  <title>環保大小事及例行工作 Dashboard｜Firebase版 V1.4.2</title>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script type="module">
@@ -65,7 +65,7 @@
           const ops = records.map(({id,...data})=>["set",doc(eventsRef,id),data]);
           if(settings) ops.push(["set",doc(eventsRef,"_settings"),settings]);
           removeIds.forEach(id=>ops.push(["delete",doc(eventsRef,id)]));
-          if(routine) ops.push(["set",stateRef,{data:routine,updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.email||"",app:"routine-work-dashboard",version:"firebase-v1.4.1"}]);
+          if(routine) ops.push(["set",stateRef,{data:routine,updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.email||"",app:"routine-work-dashboard",version:"firebase-v1.4.2"}]);
           if(ops.length>500) throw new Error("單次完整還原超過 500 筆，未寫入任何資料；請先分批整理備份。");
           const batch=writeBatch(db); for(const [kind,ref,data] of ops) {if(kind==="delete")batch.delete(ref);else if(ref.path===stateRef.path)batch.set(ref,data,{merge:true});else batch.set(ref,data); } await batch.commit();
         },
@@ -74,7 +74,7 @@
         updatedAt: serverTimestamp(),
         updatedBy: auth.currentUser ? auth.currentUser.email : "",
         app: "routine-work-dashboard",
-        version: "firebase-v1.4.1"
+        version: "firebase-v1.4.2"
       }, { merge: true })
       };
     })();
@@ -278,6 +278,24 @@
 
     .ocr-heading{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.ocr-heading h3{margin:0}.ocr-modal{z-index:70}.ocr-drop{border:2px dashed #b7c9df;border-radius:14px;padding:18px;text-align:center;background:#f8fbff;line-height:1.7}.ocr-drop.drag{border-color:var(--blue);background:#eaf2ff}.ocr-file-name{overflow-wrap:anywhere}.ocr-progress{width:100%;height:12px;accent-color:var(--blue)}.ocr-preview{display:grid;grid-template-columns:1fr 1fr;gap:12px}.ocr-preview .full{grid-column:1/-1}.ocr-preview textarea{width:100%;resize:vertical;font-weight:500}.ocr-preview select,.ocr-preview input{min-width:0;width:100%;font-weight:500}.ocr-preview label{display:block}.ocr-preview .field{min-width:0}.ocr-preview .ocr-use{display:flex;align-items:center;gap:6px;font-weight:700}.ocr-use input{width:16px;height:16px;flex:none}.ocr-paths{display:flex;flex-direction:column;gap:8px;white-space:normal}.ocr-path-line{display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap}.ocr-path-line span,.ocr-path-line a{overflow-wrap:anywhere;white-space:pre-wrap;min-width:0;flex:1}.ocr-path-line button{flex:none}#evLink{min-height:95px}#ocrRaw{width:100%;min-height:150px;resize:vertical;font-weight:500}.ocr-note{font-size:13px;line-height:1.6;color:#64748b}.ocr-status{white-space:pre-wrap;overflow-wrap:anywhere}.ocr-pages{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.ocr-pages input{flex:1;min-width:130px}.ocr-preview-title{margin:12px 0}.ocr-warn{color:#a16207;font-size:13px}
     @media(max-width:760px){.ocr-preview{grid-template-columns:1fr}.ocr-preview .full{grid-column:auto}.ocr-heading{gap:6px}.ocr-heading h3{font-size:16px}.ocr-drop{padding:10px}}
+  
+    /* V1.4.2: compact event page only; keep routine filters and overview unchanged. */
+    #page-events #eventKpis{gap:10px;margin-bottom:10px}
+    #page-events #eventKpis .kpi{padding:9px 14px;border-radius:12px}
+    #page-events #eventKpis .kpi .label{font-size:12px;line-height:1.4}
+    #page-events #eventKpis .kpi .num{font-size:22px;line-height:1.2;margin:4px 0 0}
+    #page-events .event-search{margin-bottom:0}
+    #page-events .event-toolbar{margin:10px 0;gap:8px}
+    #page-events .event-toolbar select{width:auto;min-width:0;max-width:100%;height:38px;font-size:13px}
+    #page-events #eventAspect,#page-events #eventSite{max-width:210px}
+    @media(max-width:760px){
+      #page-events #eventKpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+      #page-events #eventKpis .kpi{padding:8px}
+      #page-events #eventKpis .kpi .num{font-size:20px}
+      #page-events .event-toolbar select{flex:0 1 auto;max-width:100%}
+      #page-events #eventAspect,#page-events #eventSite{max-width:100%;flex:1 1 125px}
+      #page-events .event-toolbar .spacer{flex:1 1 0}
+    }
   </style>
 </head>
 <body>
@@ -285,7 +303,7 @@
   <aside>
     <div class="brand">
       <div class="logo">🌿</div>
-      <div><h1>環保大小事<br>及例行工作</h1><p>Firebase版 V1.4.1</p></div>
+      <div><h1>環保大小事<br>及例行工作</h1><p>Firebase版 V1.4.2</p></div>
     </div>
     <div class="nav" id="nav">
       <button class="active" data-page="overview">▣ 管理總覽</button>
@@ -354,9 +372,8 @@
     </section>
     <section id="page-events" class="section">
       <div class="card panel"><div class="calendar-title-row"><h3 style="margin:0">環保大小事</h3><button class="btn primary" onclick="openEvent()">＋ 新增紀錄</button></div><p class="event-notice" id="eventStatus"></p><div class="event-kpis" id="eventKpis"></div>
-      <div class="event-tools"><div class="field"><label>年度</label><select id="eventYear" onchange="renderEvents()"></select></div><div class="field"><label>月份</label><select id="eventMonth" onchange="renderEvents()"></select></div><div class="field"><label>環保面向</label><select id="eventAspect" onchange="renderEvents()"></select></div><div class="field"><label>公司／廠處</label><select id="eventSite" onchange="renderEvents()"></select></div></div>
       <input class="event-search" id="eventSearch" placeholder="搜尋標題、內容、公文文號、相關人員、廠處…" oninput="renderEvents()">
-      <div class="event-toolbar"><button class="btn small tab-active" id="eventListBtn" onclick="setEventMode('list')">清單</button><button class="btn small" id="eventTimelineBtn" onclick="setEventMode('timeline')">時間軸</button><select id="eventSort" onchange="renderEvents()"><option value="desc">最新日期優先</option><option value="asc">最舊日期優先</option><option value="aspect">環保面向排序</option><option value="site">公司／廠處排序</option></select><span class="spacer"></span><span id="eventResultCount" class="event-count"></span><button class="btn" onclick="exportEventsExcel()">匯出 Excel</button></div>
+      <div class="event-toolbar"><button class="btn small tab-active" id="eventListBtn" onclick="setEventMode('list')">清單</button><button class="btn small" id="eventTimelineBtn" onclick="setEventMode('timeline')">時間軸</button><select id="eventSort" aria-label="排序方式" onchange="renderEvents()"><option value="desc">最新日期優先</option><option value="asc">最舊日期優先</option><option value="aspect">環保面向排序</option><option value="site">公司／廠處排序</option></select><select id="eventAspect" aria-label="環保面向篩選" title="環保面向篩選" onchange="renderEvents()"></select><select id="eventSite" aria-label="公司／廠處篩選" title="公司／廠處篩選" onchange="renderEvents()"></select><span class="spacer"></span><span id="eventResultCount" class="event-count"></span><button class="btn" onclick="exportEventsExcel()">匯出 Excel</button></div>
       <div id="eventResults"></div></div>
     </section>
     <section id="page-month" class="section">
@@ -1483,7 +1500,7 @@ function exportJson(){
   const payload={format:"environmental-dashboard-v1.4",routine:state,events:eventsReady?eventRecords:null,eventSettings:eventsReady?eventSettings:null,exportedAt:new Date().toISOString()};
   if(!eventsReady&&!confirm("目前未登入或大小事未同步，只能匯出本機例行工作備份。是否繼續？"))return;
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
-  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="環保大小事及例行工作_V1.4.1_"+localDate()+".json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="環保大小事及例行工作_V1.4.2_"+localDate()+".json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
 async function importJson(event){
   const file=event.target.files[0];event.target.value="";if(!file)return;
@@ -1567,12 +1584,10 @@ function selectOptions(id,options){const el=$(id),old=el.value;el.replaceChildre
 function filterMaster(key,idKey){const map=new Map(masterItems(key).map(x=>[x.id,x.name]));eventRecords.forEach(e=>{if(e[idKey]&&!map.has(e[idKey]))map.set(e[idKey],eventName(e,key))});return [...map];}
 function eventStats(){const now=localDate();return [['累計紀錄',eventRecords.length],['本年度紀錄',eventRecords.filter(e=>e.date.startsWith(now.slice(0,4))).length],['本月紀錄',eventRecords.filter(e=>e.date.startsWith(now.slice(0,7))).length]];}
 function kpiHtml(items,ready=true){return items.map(([name,num])=>`<div class="kpi"><div class="label">${h(name)}</div><div class="num">${ready?h(num):'—'}</div></div>`).join('');}
-function selectedEvents(){const y=$('eventYear').value,m=$('eventMonth').value,a=$('eventAspect').value,site=$('eventSite').value,q=$('eventSearch').value.trim().toLowerCase(),sort=$('eventSort').value;return eventRecords.filter(e=>(!y||e.date.slice(0,4)===y)&&(!m||e.date.slice(5,7)===m)&&(!a||e.aspectId===a)&&(!site||e.siteId===site)&&(!q||[e.title,e.body,e.follow,e.people,e.doc,e.link,eventName(e,'aspects'),eventName(e,'sites'),e.date].join(' ').toLowerCase().includes(q))).sort((a,b)=>{const byDate=b.date.localeCompare(a.date)||b.createdAt.localeCompare(a.createdAt)||b.id.localeCompare(a.id);if(sort==='asc')return -byDate;if(sort==='aspect'||sort==='site'){const key=sort==='aspect'?'aspects':'sites',an=eventName(a,key),bn=eventName(b,key);return (an==='—')-(bn==='—')||an.localeCompare(bn,'zh-Hant')||byDate;}return byDate;});}
+function selectedEvents(){const a=$('eventAspect').value,site=$('eventSite').value,q=$('eventSearch').value.trim().toLowerCase(),sort=$('eventSort').value;return eventRecords.filter(e=>(!a||e.aspectId===a)&&(!site||e.siteId===site)&&(!q||[e.title,e.body,e.follow,e.people,e.doc,e.link,eventName(e,'aspects'),eventName(e,'sites'),e.date].join(' ').toLowerCase().includes(q))).sort((a,b)=>{const byDate=b.date.localeCompare(a.date)||b.createdAt.localeCompare(a.createdAt)||b.id.localeCompare(a.id);if(sort==='asc')return -byDate;if(sort==='aspect'||sort==='site'){const key=sort==='aspect'?'aspects':'sites',an=eventName(a,key),bn=eventName(b,key);return (an==='—')-(bn==='—')||an.localeCompare(bn,'zh-Hant')||byDate;}return byDate;});}
 function eventActions(e){return `<button class="btn small" onclick="viewEvent('${e.id}')">查看</button> <button class="btn small" onclick="openEvent('${e.id}')">編輯</button> <button class="btn red small" onclick="removeEvent('${e.id}')">刪除</button>`}
 function renderEvents(){
   $('eventStatus').textContent=eventStatusText();$('eventKpis').innerHTML=kpiHtml(eventStats(),eventsReady);
-  const ys=[...new Set(eventRecords.map(e=>e.date.slice(0,4)).concat(localDate().slice(0,4)))].sort().reverse();
-  selectOptions('eventYear',[['','全部年度'],...ys.map(y=>[y,y+' 年'])]);selectOptions('eventMonth',[['','全部月份'],...Array.from({length:12},(_,i)=>[String(i+1).padStart(2,'0'),(i+1)+' 月'])]);
   selectOptions('eventAspect',[['','全部面向'],...filterMaster('aspects','aspectId')]);selectOptions('eventSite',[['','全部廠處'],...filterMaster('sites','siteId')]);
   const records=selectedEvents();$('eventResultCount').textContent=eventsReady?`${records.length} 筆符合條件`:'';
   $('eventListBtn').classList.toggle('tab-active',eventMode==='list');$('eventTimelineBtn').classList.toggle('tab-active',eventMode==='timeline');

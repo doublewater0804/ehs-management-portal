@@ -848,6 +848,167 @@ html.flare-ui-booting body::before{content:"廠區廢氣燃燒塔管制表載入
       });
     };
 
+    // R0.8.0: all changes use the existing state in flare_control/global_state.
+    // Date+area approval metadata is separate from actual day exclusions.
+    // Every mutation uses Firestore transaction, preserving other state fields.
+    const R080_AREAS = {
+      '麥寮廠':['ARO1廠','SM廠麥寮','PABS廠(麥寮)','PC廠'],
+      '海豐廠':['ARO2廠','ARO3廠','SM廠海豐','合成酚廠','PP廠'],
+      '醋酸廠':['HAC廠']
+    };
+    const r080AreaOf = (factory,state) => Object.keys(R080_AREAS).find(area=>R080_AREAS[area].includes(factory))||state?.r07?.customFactories?.[factory]||'';
+    const r080Key = (date,area)=>`${date}|${area}`;
+    const r080ExclusionKey=(factory,date)=>`${date.slice(0,4)}|${factory}|${date}`;
+    const r080Date = value => {
+      const m=String(value||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if(!m)return false;
+      const year=Number(m[1]),month=Number(m[2]),day=Number(m[3]);
+      const dt=new Date(Date.UTC(year,month-1,day));
+      return dt.getUTCFullYear()===year&&dt.getUTCMonth()===month-1&&dt.getUTCDate()===day;
+    };
+    const r080Approval=(r07,date,area)=>{
+      const setting=r07.areaMeta?.[r080Key(date,area)];
+      const historic=(r07.records||[]).filter(r=>r.kind==='interference'&&r.date===date&&r080AreaOf(r.factory,{r07})===area).find(r=>r.approvalDate||r.approvalDoc)||{};
+      return { submitDate:setting?.submitDate||'', approvalDate:setting?.approvalDate??historic.approvalDate??'', approvalDoc:setting?.approvalDoc??historic.approvalDoc??'' };
+    };
+    const r080ValidType=(state,event)=>{
+      if(event.source!=='excel')return event.type==='TA'?'定檢':'非定檢';
+      const recs=state.schedules?.[event.date?.slice(0,4)]?.[event.factory];
+      const periods=Array.isArray(recs)?recs:recs?[recs]:[];
+      return periods.some(x=>x.start&&x.end&&event.date>=x.start&&event.date<=x.end)?'定檢':'非定檢';
+    };
+    function r080PreviewFromState(state,date){
+      if(!r080Date(date))throw new Error('日期無效，已停止操作。');
+      const r07=state.r07||{},rows=Array.isArray(r07.records)?r07.records:[],events=Array.isArray(state.events)?state.events:[], excluded=state.excludedDays||{};
+      const relevant=rows.filter(r=>r.kind==='interference'&&r.date===date&&r.amount!==null&&Number(r.amount)>0);
+      const areas=Object.keys(R080_AREAS).filter(area=>relevant.some(r=>r080AreaOf(r.factory,{r07})===area)).map(area=>{
+        const approval=r080Approval(r07,date,area);
+        const factories=[...new Set(relevant.filter(r=>r080AreaOf(r.factory,{r07})===area).map(r=>r.factory))].map(factory=>{
+          const lines=events.filter(e=>e.factory===factory&&e.date===date);
+          const amount=relevant.filter(r=>r.factory===factory).reduce((sum,r)=>sum+Number(r.amount||0),0);
+          const key=r080ExclusionKey(factory,date);
+          return {factory,amount,eventCount:lines.length,hasFlare:lines.length>0,excluded:Boolean(excluded[key]),types:[...new Set(lines.map(e=>r080ValidType(state,e)))].join('、')||'無',taImpact:lines.some(e=>r080ValidType(state,e)==='定檢')?1:0,nonTaImpact:lines.some(e=>r080ValidType(state,e)==='非定檢')?1:0};
+        });
+        const activeFactories=[...new Set(events.filter(e=>e.date===date&&r080AreaOf(e.factory,state)===area&&!excluded[r080ExclusionKey(e.factory,date)]).map(e=>e.factory))];
+        return {area,...approval,approved:Boolean(approval.approvalDate&&approval.approvalDoc),factories,activeFactories};
+      });
+      // Stable snapshot fingerprint covers exactly the records, events, exclusions, and metadata
+      // that can change eligibility; a transaction will reject any stale preview.
+      const fingerprint=JSON.stringify({
+        rows:relevant.map(r=>[r.id,r.factory,r.pipe,r.amount,r.content]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))),
+        events:events.filter(e=>e.date===date).map(e=>[e.id,e.factory,e.type,e.source,e.amount]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))),
+        exclusions:Object.keys(excluded).filter(k=>k.endsWith(`|${date}`)).sort().map(k=>[k,excluded[k]]),
+        approvals:areas.map(a=>[a.area,a.submitDate,a.approvalDate,a.approvalDoc]),
+        schedule:state.schedules?.[date.slice(0,4)]||{}
+      });
+      return {date,areas,fingerprint};
+    }
+    window.__flareR080PreviewExclusion=async date=>{
+      if(!auth.currentUser)throw new Error('Firebase 未登入。');
+      if(window.__flareR074WaitForIdle)await window.__flareR074WaitForIdle();
+      const snap=await getDocFromServer(FLARE_DOC);
+      if(!snap.exists()||!snap.data()?.state)throw new Error('Firebase 沒有有效的 FLARE 雲端狀態。');
+      return r080PreviewFromState(snap.data().state,date);
+    };
+    window.__flareR080ConfirmExclusion=async (preview,factories)=>{
+      if(!auth.currentUser)throw new Error('Firebase 未登入。');
+      if(!preview?.date||!Array.isArray(factories)||!factories.length||new Set(factories).size!==factories.length)throw new Error('剔除資料不完整。');
+      if(window.__flareR074WaitForIdle)await window.__flareR074WaitForIdle();
+      const result=await runTransaction(db,async tx=>{
+        const snap=await tx.get(FLARE_DOC);
+        if(!snap.exists()||!snap.data()?.state)throw new Error('雲端資料不存在。');
+        const state=snap.data().state,current=r080PreviewFromState(state,preview.date);
+        if(current.fingerprint!==preview.fingerprint)throw new Error('開啟剔除視窗後，其他裝置或本頁修改了相關紀錄，請重新開啟核對。');
+        const valid=new Map(current.areas.flatMap(a=>a.factories.filter(f=>a.approved&&f.hasFlare&&!f.excluded).map(f=>[f.factory,a])));
+        for(const factory of factories)if(!valid.has(factory))throw new Error(`${factory} 不符合剔除條件或已剔除，整批已停止。`);
+        const now=new Date().toISOString();
+        const excluded={...(state.excludedDays||{})};
+        const r07={...(state.r07||{})};
+        const audit=Array.isArray(r07.exclusionAudit)?[...r07.exclusionAudit]:[];
+        for(const factory of factories){
+          const approval=valid.get(factory);
+          const key=r080ExclusionKey(factory,preview.date);
+          if(excluded[key])throw new Error(`${factory} 已有剔除資料，不會重複扣除。`);
+          excluded[key]={factory,date:preview.date,reason:`干擾流量核備剔除｜${approval.approvalDoc}`,source:'r080-interference-approved',area:approval.area,approvalDate:approval.approvalDate,approvalDoc:approval.approvalDoc,createdAt:now};
+          audit.push({action:'exclude',key,factory,date:preview.date,area:approval.area,approvalDate:approval.approvalDate,approvalDoc:approval.approvalDoc,at:now});
+        }
+        r07.exclusionAudit=audit;
+        tx.update(FLARE_DOC,{'state.excludedDays':excluded,'state.r07':r07,'state.updatedAtLocal':now,updatedAt:serverTimestamp()});
+        return {count:factories.length};
+      });
+      return result;
+    };
+    window.__flareR080UpdateAreaMeta=async (date,updates,expected={})=>{
+      if(!auth.currentUser)throw new Error('Firebase 未登入。');
+      if(!r080Date(date)||!Array.isArray(updates)||!updates.length)throw new Error('核備資料不完整。');
+      if(window.__flareR074WaitForIdle)await window.__flareR074WaitForIdle();
+      return await runTransaction(db,async tx=>{
+        const snap=await tx.get(FLARE_DOC);
+        if(!snap.exists()||!snap.data()?.state)throw new Error('雲端資料不存在。');
+        const state=snap.data().state,r07={...(state.r07||{})};
+        const meta={...(r07.areaMeta||{})};
+        const records=Array.isArray(r07.records)?[...r07.records]:[];
+        const now=new Date().toISOString();
+        for(const item of updates){
+          if(!R080_AREAS[item.area])throw new Error(`未知廠區 ${item.area}`);
+          const hasRecords=records.some(r=>r.kind==='interference'&&r.date===date&&r080AreaOf(r.factory,state)===item.area);
+          if(!hasRecords)throw new Error(`${item.area} 的此日期已無干擾流量紀錄，請刷新。`);
+          if(expected[item.area]&&JSON.stringify(r080Approval(r07,date,item.area))!==JSON.stringify(expected[item.area]))throw new Error(`${item.area} 的核備資訊已被其他裝置更新，請重新開啟編輯視窗。`);
+          if((item.submitDate&&!r080Date(item.submitDate))||(item.approvalDate&&!r080Date(item.approvalDate)))throw new Error(`${item.area} 日期格式無效。`);
+          meta[r080Key(date,item.area)]={submitDate:item.submitDate||'',approvalDate:item.approvalDate||'',approvalDoc:item.approvalDoc||'',updatedAt:now};
+          // Keep row metadata in sync for existing CSV export and old UI readers.
+          for(let i=0;i<records.length;i++)if(records[i].kind==='interference'&&records[i].date===date&&r080AreaOf(records[i].factory,state)===item.area)
+            records[i]={...records[i],approvalDate:item.approvalDate||'',approvalDoc:item.approvalDoc||''};
+        }
+        r07.areaMeta=meta;r07.records=records;
+        tx.update(FLARE_DOC,{'state.r07':r07,'state.updatedAtLocal':now,updatedAt:serverTimestamp()});
+        return {areas:updates.length};
+      });
+    };
+    window.__flareR080ModifyCatalog=async ({factory,oldPipe,pipe})=>{
+      if(!auth.currentUser)throw new Error('Firebase 未登入。');
+      const normalize=v=>String(v||'').trim().toUpperCase().replace(/\s+/g,'');
+      pipe=normalize(pipe);oldPipe=normalize(oldPipe);
+      if(!String(factory||'').trim()||!/^[A-Z0-9-]{2,24}$/.test(pipe))throw new Error('工廠或管道編號無效。');
+      if(window.__flareR074WaitForIdle)await window.__flareR074WaitForIdle();
+      return await runTransaction(db,async tx=>{
+        const snap=await tx.get(FLARE_DOC);
+        if(!snap.exists()||!snap.data()?.state)throw new Error('雲端資料不存在。');
+        const r07={...(snap.data().state.r07||{})};
+        const catalog=r07.pipeCatalog&&typeof r07.pipeCatalog==='object'?{...r07.pipeCatalog}:{AL01:'SM廠麥寮',AE01:'ARO1廠',AT06:'PABS廠(麥寮)',AU01:'PC廠'};
+        if(!Object.values(R080_AREAS).flat().includes(factory)&&!r07.customFactories?.[factory])throw new Error('指定工廠不存在，請先完成工廠新增。');
+        if(catalog[pipe])throw new Error(`管道 ${pipe} 已有對應工廠。`);
+        if(oldPipe){if(catalog[oldPipe]!==factory)throw new Error(`原管道 ${oldPipe} 已更動，請重新讀取。`);delete catalog[oldPipe];}
+        catalog[pipe]=factory;r07.pipeCatalog=catalog;
+        tx.update(FLARE_DOC,{'state.r07':r07,'state.updatedAtLocal':new Date().toISOString(),updatedAt:serverTimestamp()});
+        return {pipe,factory};
+      });
+    };
+
+    window.__flareR080ModifyFactory=async ({area,name,oldName=''})=>{
+      if(!auth.currentUser)throw new Error('Firebase 未登入。');
+      name=String(name||'').trim();oldName=String(oldName||'').trim();
+      if(!R080_AREAS[area]||!name||name.length>50||/[<>"'\\]/.test(name))throw new Error('廠區或工廠名稱無效。');
+      if(window.__flareR074WaitForIdle)await window.__flareR074WaitForIdle();
+      return await runTransaction(db,async tx=>{
+        const snap=await tx.get(FLARE_DOC);
+        if(!snap.exists()||!snap.data()?.state)throw new Error('雲端資料不存在。');
+        const r07={...(snap.data().state.r07||{})};
+        const custom={...(r07.customFactories||{})};
+        const builtin=Object.values(R080_AREAS).flat();
+        if(builtin.includes(name)||custom[name])throw new Error('工廠名稱已存在，不能重複建立。');
+        const pipes={...(r07.pipeCatalog||{})};
+        if(oldName){
+          if(custom[oldName]!==area)throw new Error('此工廠不是可編輯的自訂工廠。');
+          if((r07.records||[]).some(r=>r.factory===oldName)||snap.data().state.events?.some(e=>e.factory===oldName))throw new Error('此工廠已有歷史紀錄，為保護原始資料不允許更名；請另新增新工廠。');
+          delete custom[oldName];
+          for(const pipe of Object.keys(pipes))if(pipes[pipe]===oldName)pipes[pipe]=name;
+        }
+        custom[name]=area;r07.customFactories=custom;r07.pipeCatalog=pipes;
+        tx.update(FLARE_DOC,{'state.r07':r07,'state.updatedAtLocal':new Date().toISOString(),updatedAt:serverTimestamp()});
+        return {area,name};
+      });
+    };
     onSnapshot(FLARE_DOC, (snap) => {
       if (snap.exists()) {
         const data = snap.data() || {};
@@ -3580,7 +3741,7 @@ html.flare-ui-booting body::before{content:"廠區廢氣燃燒塔管制表載入
 <script type="module" src="./sync-guard.js?v=20261027-1"></script>
 <script type="module" src="./cloud-sync-fix.js?v=20261120-r0791-1"></script>
 <script src="./ocr-lite.js?v=20261113-r076-1"></script>
-<script src="./r07.js?v=20261123-r0792-1"></script>
+<script src="./r07.js?v=20261203-r080-1"></script>
 <script src="./layout-redesign.js?v=20261120-r079-1"></script>
 <script src="./amount-edit.js?v=20261120-r0791-1"></script>
 <script src="../ehs-home-button.js?v=20261005-1"></script></body>

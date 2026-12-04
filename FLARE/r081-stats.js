@@ -62,6 +62,7 @@
       const dates = [...datesSet].sort((a, b) => b.localeCompare(a));
       let approved = 0;
       let unapproved = 0;
+      const approvedDates = [];
       for (const date of dates) {
         const key = `${date}|${area}`;
         const info = Object.prototype.hasOwnProperty.call(meta, key) &&
@@ -73,10 +74,10 @@
           (old && old.dates.size === 1 ? [...old.dates][0] : '');
         const approvalDoc = docSpecified ? nonempty(info.approvalDoc) :
           (old && old.docs.size === 1 ? [...old.docs][0] : '');
-        if (hasValidApprovalDate(approvalDate) && approvalDoc) approved++;
+        if (hasValidApprovalDate(approvalDate) && approvalDoc) { approved++; approvedDates.push(date); }
         else unapproved++;
       }
-      byArea[area] = { dates, approved, unapproved };
+      byArea[area] = { dates, approvedDates, approved, unapproved };
     }
     return { byArea };
   }

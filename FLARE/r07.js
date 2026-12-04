@@ -104,7 +104,7 @@
   };
   const fromStore=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key)||'null')??fallback;}catch{return fallback;}};
   let records=fromStore(KEY,[]), marks=fromStore(MARK_KEY,{}), pipeCatalog={...PIPE_FACTORY}, customFactories={}, areaMeta={}, exclusionAudit=[], activeArea='', pendingImport=null, batchDrafts=[], activeDate=null;
-  let r080Preview=null, r080MetaBusy=false, r080ExclusionBusy=false;
+  let r080Preview=null, r080MetaBusy=false, r080ExclusionBusy=false, r083BatchBusy=false;
   if (!Array.isArray(records)) records=[];
   if (!marks || typeof marks!=='object'||Array.isArray(marks)) marks={};
   let cloudReady=false, needsSave=false, initialized=false;
@@ -603,27 +603,119 @@
     const factories=AREA_FACTORIES[area]||[];
     const rows=factories.flatMap(factory=>{const pipes=pipeHint(factory);return pipes.length?pipes.map(pipe=>({factory,pipe,hasPipe:true})):[{factory,pipe:'',hasPipe:false}];});
     const existing=yearRows(selectedYear(),'interference').filter(r=>r.date===date);
-    host.innerHTML=`<div class="r07-scroll"><table class="r07-table r080-entry-table"><thead><tr><th>工廠</th><th>管道編號</th><th>干擾流量 (NM³)</th><th>內容</th><th>原有紀錄</th></tr></thead><tbody>${rows.map(row=>{const prior=existing.filter(r=>r.factory===row.factory&&r.pipe===row.pipe);const previous=before.get(`${row.factory}|${row.pipe}`);const amount=previous?.amount??(prior.length?String(prior.reduce((sum,r)=>sum+(r.amount||0),0)):'');const content=previous?.content??(prior.length?prior.map(r=>r.content).filter(Boolean).join('；'):'熱擾動');return `<tr data-r080-batch-row data-factory="${html(row.factory)}" data-pipe="${html(row.pipe)}"><td>${html(row.factory)}</td><td>${row.hasPipe?html(row.pipe):'<span class="r07-warn">尚未設定管道，請先至設定新增</span>'}</td><td>${row.hasPipe?`<input type="number" min="0" step="any" name="amount" placeholder="留空不新增" value="${html(amount)}">`:'—'}</td><td>${row.hasPipe?`<input type="text" name="content" maxlength="6000" value="${html(content)}">`:'—'}</td><td>${prior.length?`${prior.length} 筆；${prior.reduce((sum,r)=>sum+(r.amount||0),0).toLocaleString('zh-TW')} NM³`:'無'}</td></tr>`;}).join('')}</tbody></table></div><p class="r080-note">${rows.filter(r=>r.hasPipe).length} 個已設定管道可輸入；沒有管道的工廠仍顯示，請先補建管道。現有資料只預填，不會直接覆蓋。</p>`;
+    host.innerHTML=`<div class="r07-scroll"><table class="r07-table r080-entry-table"><thead><tr><th>工廠</th><th>管道編號</th><th>干擾流量 (NM³)</th><th>內容</th><th>原有紀錄</th></tr></thead><tbody>${rows.map(row=>{const prior=existing.filter(r=>r.factory===row.factory&&r.pipe===row.pipe);const previous=before.get(`${row.factory}|${row.pipe}`);const amount=previous?.amount??(prior.length?String(prior.reduce((sum,r)=>sum+(r.amount||0),0)):'');const content=previous?.content??(prior.length?prior.map(r=>r.content).filter(Boolean).join('；'):'熱擾動');return `<tr data-r080-batch-row data-factory="${html(row.factory)}" data-pipe="${html(row.pipe)}"><td>${html(row.factory)}</td><td>${row.hasPipe?html(row.pipe):'<span class="r07-warn">尚未設定管道，請先至設定新增</span>'}</td><td>${row.hasPipe?`<input type="number" min="0" step="any" name="amount" placeholder="留空不新增" value="${html(amount)}">`:'—'}</td><td>${row.hasPipe?`<input type="text" name="content" maxlength="6000" value="${html(content)}">`:'—'}</td><td>${prior.length?`${prior.length} 筆；${prior.reduce((sum,r)=>sum+(r.amount||0),0).toLocaleString('zh-TW')} NM³`:'無'}</td></tr>`;}).join('')}</tbody></table></div><p class="r080-note">${rows.filter(r=>r.hasPipe).length} 個已設定管道可輸入；沒有管道的工廠仍顯示，請先補建管道。既有流量會預填；送出時直接儲存有變更的資料，空白與 0 不更動原紀錄。</p>`;
   };
+  // R0.8.3: Direct manual batch save. CSV and OCR retain their reviewed import path.
+  // The comparison is internal to a single Firestore transaction, not a UI preview.
+  const r083MaterialSignature=rows=>JSON.stringify((rows||[]).map(r=>({
+    id:String(r.id||''),date:String(r.date||''),factory:String(r.factory||''),
+    pipe:normalizePipe(r.pipe),amount:toAmount(r.amount),content:String(r.content||''),
+    approvalDate:String(r.approvalDate||''),approvalDoc:String(r.approvalDoc||''),
+    source:String(r.source||''),createdAt:String(r.createdAt||''),
+    needsReview:Boolean(r.needsReview)
+  })).sort((a,b)=>a.id.localeCompare(b.id)));
   const submitR080Batch=async ev=>{
-    ev.preventDefault();if(!validateMutation())return;
-    const batch=batchForm(),date=isoDate(batch.querySelector('[name="r07-batch-date"]').value,selectedYear()),area=batch.querySelector('[name="r080-area"]').value;
-    if(!date||Number(date.slice(0,4))!==selectedYear()||!AREAS.includes(area))return alert('請選擇本年度有效日期及廠區。');
+    ev.preventDefault();
+    if(r083BatchBusy||!validateMutation())return;
+    const batch=batchForm(),button=batch?.querySelector('button[type="submit"]');
+    const date=isoDate(batch.querySelector('[name="r07-batch-date"]').value,selectedYear());
+    const area=batch.querySelector('[name="r080-area"]').value,year=selectedYear();
+    if(!date||Number(date.slice(0,4))!==year||!AREAS.includes(area))return alert('請選擇本年度有效日期及廠區。');
     const items=[];
     for(const row of captureR080Batch()){
-      const raw=String(row.amount).trim();if(!raw)continue;
+      const raw=String(row.amount).trim();
+      if(!raw)continue;
       const amount=toAmount(raw);
-      if(amount===null)return alert(`${row.factory} ${row.pipe} 的流量無效，整批未送出。`);
+      if(amount===null)return alert(`${row.factory} ${row.pipe} 的流量無效，整批未儲存。`);
       if(amount===0)continue;
-      if(!validPipe(row.pipe)||factoryForPipe(row.pipe)!==row.factory)return alert(`管道 ${row.pipe} 對應錯誤，請先修改對應資料。`);
-      if(!row.content.trim())return alert(`${row.factory} ${row.pipe} 的內容不可空白。`);
-      items.push({kind:'interference',date,factory:row.factory,pipe:row.pipe,amount,content:row.content.trim(),source:'manual'});
+      if(!validPipe(row.pipe)||factoryForPipe(row.pipe)!==row.factory||areaOf(row.factory)!==area)
+        return alert(`${row.factory}／${row.pipe} 的工廠與管道對應不正確，整批未儲存。`);
+      const content=String(row.content||'').trim();
+      if(!content)return alert(`${row.factory}／${row.pipe} 的內容不得空白。`);
+      items.push({kind:'interference',date,factory:row.factory,pipe:normalizePipe(row.pipe),amount,content});
     }
-    if(!items.length)return alert('沒有輸入大於 0 的流量，未建立或刪除任何紀錄。');
+    if(!items.length)return alert('沒有輸入大於 0 的流量，未新增、修改或刪除任何資料。');
+    if(typeof window.__flareR074Read!=='function'||typeof window.__flareR074Atomic!=='function')
+      return alert('Firebase 安全交易尚未初始化，請重新整理網頁。');
+    const originals=new Map(items.map(row=>[r074Key(row),groupOf(records,r074Key(row))]));
+    // Refuse ambiguous old data and duplicate pipe keys before any cloud operation.
+    const keys=new Set();
+    for(const item of items){
+      const key=r074Key(item);
+      if(keys.has(key))return alert(`批次輸入重複的管道：${item.factory}／${item.pipe}。`);
+      keys.add(key);
+      if(originals.get(key).length>1)return alert(`${item.factory}／${item.pipe} 已有多筆原始紀錄，請由「明細／編輯」逐筆處理，未儲存任何資料。`);
+      if(records.some(r=>r.kind==='interference'&&r.date===date&&r.factory===item.factory&&!normalizePipe(r.pipe)))
+        return alert(`${item.factory} 有尚未指定管道的歷史資料，請先補正後再儲存。`);
+    }
+    r083BatchBusy=true;if(button){button.disabled=true;button.textContent='儲存中…';}
+    showMessage('正在核對最新 Firebase 紀錄並直接儲存，請勿重複提交…');
+    const batchId=id(),now=stamp();
     try{
-      await stageExternalReview(items,`人工批次_${date}_${area}`,'manual',['人工批次輸入已進行雲端差異比對；預設全部保留，請勾選後確認寫入。']);
-      batch.classList.add('hidden');showMessage(`已列出 ${items.length} 筆比對結果，尚未寫入雲端，請勾選確認。`);
-    }catch(error){alert(`無法完成差異比對：${error.message}`);}
+      // If values are identical, verify the authoritative server and do not create any write/audit.
+      const sameLocal=items.every(item=>{
+        const old=originals.get(r074Key(item));
+        return old.length===1&&equalAmount(toAmount(old[0].amount),item.amount)&&normalizedText(old[0].content)===normalizedText(item.content);
+      });
+      if(sameLocal){
+        if(typeof window.__flareR074WaitForIdle==='function')await window.__flareR074WaitForIdle();
+        const cloud=await window.__flareR074Read(),serverRows=Array.isArray(cloud.records)?cloud.records:[];
+        for(const item of items){
+          const key=r074Key(item);
+          if(r083MaterialSignature(originals.get(key))!==r083MaterialSignature(groupOf(serverRows,key)))
+            throw Error(`${item.factory}／${item.pipe} 的雲端紀錄已變動，請重新整理後再操作。`);
+        }
+        if(year!==selectedYear())throw Error('年度已切換，未進行儲存。');
+        batch.classList.add('hidden');activeDate=null;render();
+        showMessage(`資料核對完成：新增 0 筆、更新 0 筆、未變更 ${items.length} 筆（未重複寫入）。`);
+        return;
+      }
+      const result=await window.__flareR074Atomic(batchId,r07=>{
+        if(year!==selectedYear())throw Error('年度已切換，已停止儲存。');
+        const base=Array.isArray(r07.records)?r07.records:[];
+        let next=[...base],entries=[],unchanged=0;
+        for(const item of items){
+          const key=r074Key(item),before=groupOf(base,key),original=originals.get(key)||[];
+          if(r083MaterialSignature(before)!==r083MaterialSignature(original))
+            throw Error(`${item.factory}／${item.pipe} 雲端資料已變動，請重新整理後再試；整批未寫入。`);
+          if(before.length>1)throw Error(`${item.factory}／${item.pipe} 已有多筆原始資料，不能自動覆蓋。`);
+          if(base.some(r=>r.kind==='interference'&&r.date===date&&r.factory===item.factory&&!normalizePipe(r.pipe)))
+            throw Error(`${item.factory} 有未指定管道的歷史資料，不能自動覆蓋。`);
+          if(r07.pipeCatalog?.[item.pipe] && r07.pipeCatalog[item.pipe]!==item.factory)
+            throw Error(`${item.pipe} 的雲端工廠對應已修改，請重新載入。`);
+          if(r07.customFactories?.[item.factory] && r07.customFactories[item.factory]!==area)
+            throw Error(`${item.factory} 的雲端廠區設定已修改，請重新載入。`);
+          if(before.length===1 && equalAmount(toAmount(before[0].amount),item.amount) && normalizedText(before[0].content)===normalizedText(item.content)){
+            unchanged++;continue;
+          }
+          const after=before.length===1
+            ? [{...before[0],amount:item.amount,content:item.content}]
+            : [normalizeRecord({...item,id:id(),year,createdAt:now,source:'manual'})];
+          next=next.filter(r=>r.kind!=='interference'||r074Key(r)!==key);
+          next.push(...after);
+          entries.push({key,date,factory:item.factory,action:before.length?'replace':'new',before,after});
+        }
+        if(!entries.length)throw Error('目前雲端資料沒有需要更新的項目，請重新整理以取得最新狀態。');
+        const audit={id:batchId,year,filename:`人工批次_${date}_${area}`,sourceType:'manual-batch',createdAt:now,
+          status:'committed',entries,newGroups:entries.filter(e=>e.action==='new').length,
+          replacedGroups:entries.filter(e=>e.action==='replace').length,
+          oldRecordCount:entries.reduce((n,e)=>n+e.before.length,0),newRecordCount:entries.reduce((n,e)=>n+e.after.length,0)};
+        if(new TextEncoder().encode(JSON.stringify(audit)).length>850000)
+          throw Error('備份資料過大，請分批輸入；未修改雲端。');
+        return {nextR07:{...r07,records:next},historyDoc:audit,
+          result:{newGroups:audit.newGroups,replacedGroups:audit.replacedGroups,unchanged}};
+      });
+      // This is after the transaction has committed; the Firestore snapshot updates the table.
+      batch.classList.add('hidden');activeDate=null;
+      showMessage(`Firebase 已儲存：新增 ${result.newGroups} 筆、更新 ${result.replacedGroups} 筆、未變更 ${result.unchanged} 筆。`);
+      if(historyVisible)showImportHistory().catch(err=>console.warn("匯入歷史更新失敗",err));
+    }catch(error){
+      showMessage(`儲存失敗：${error.message}。已保留本次輸入內容，請確認雲端狀態後重試。`);
+      alert(`干擾流量尚未儲存：${error.message}`);
+    }finally{
+      r083BatchBusy=false;
+      if(button){button.disabled=false;button.textContent='儲存當日紀錄';}
+    }
   };
   const saveBatchForm=ev=>{
     ev.preventDefault();if(!validateMutation())return;
@@ -962,7 +1054,7 @@
       if(typeof window.__flareR074ListHistory!=='function')throw Error('Firebase 匯入歷史查詢功能尚未就緒。');
       const y=selectedYear();historyRows=await window.__flareR074ListHistory(y);
       if(y!==selectedYear())return showImportHistory();
-      host.innerHTML=`<h3>${y} 年匯入歷史及復原</h3><p>備份保存在 Firebase；復原前會再次確認目前資料是否仍與匯入後相同，若後續有修改則整批停止復原。</p><div class="r07-scroll"><table class="r07-table"><thead><tr><th>匯入時間</th><th>檔案</th><th>新增／覆蓋</th><th>狀態</th><th>操作</th></tr></thead><tbody>${historyRows.map(h=>`<tr><td>${html(h.createdAt||'')}</td><td>${html(h.sourceType==='ocr'?'OCR 截圖':'CSV／Excel')}｜${html(h.filename||'')}</td><td>${Number(h.newGroups)||0}／${Number(h.replacedGroups)||0}</td><td>${h.status==='restored'?'已復原':'已提交'}</td><td><button type="button" class="r07-action" data-r074-history-detail="${html(h.id)}">查看備份</button> ${h.status==='restored'?'':`<button type="button" class="r07-action r07-danger" data-r074-restore="${html(h.id)}">復原此批</button>`}</td></tr>`).join('')||'<tr><td colspan="5">本年度尚無匯入歷史</td></tr>'}</tbody></table></div><div id="r074-history-details"></div>`;
+      host.innerHTML=`<h3>${y} 年匯入歷史及復原</h3><p>備份保存在 Firebase；復原前會再次確認目前資料是否仍與匯入後相同，若後續有修改則整批停止復原。</p><div class="r07-scroll"><table class="r07-table"><thead><tr><th>匯入時間</th><th>檔案</th><th>新增／覆蓋</th><th>狀態</th><th>操作</th></tr></thead><tbody>${historyRows.map(h=>`<tr><td>${html(h.createdAt||'')}</td><td>${html(h.sourceType==='ocr'?'OCR 截圖':h.sourceType==='manual-batch'?'人工批次':'CSV／Excel')}｜${html(h.filename||'')}</td><td>${Number(h.newGroups)||0}／${Number(h.replacedGroups)||0}</td><td>${h.status==='restored'?'已復原':'已提交'}</td><td><button type="button" class="r07-action" data-r074-history-detail="${html(h.id)}">查看備份</button> ${h.status==='restored'?'':`<button type="button" class="r07-action r07-danger" data-r074-restore="${html(h.id)}">復原此批</button>`}</td></tr>`).join('')||'<tr><td colspan="5">本年度尚無匯入歷史</td></tr>'}</tbody></table></div><div id="r074-history-details"></div>`;
     }catch(err){host.textContent=`匯入歷史讀取失敗：${err.message}`;}
   };
   const renderHistoryDetails=auditId=>{
@@ -1013,7 +1105,7 @@
       <div class="r07-message" id="r07-message" aria-live="polite"></div><datalist id="r076-pipe-list">${Object.entries(pipeCatalog).map(([pipe,factory])=>`<option value="${html(pipe)}" label="${html(factory)}"></option>`).join('')}</datalist>
       <section id="r076-ocr-panel" class="r07-editor hidden"><h3>OCR 辨識匯入（監測系統表格截圖）</h3><p>選擇圖片或在此區域按 Ctrl+V 貼上截圖。OCR 只在瀏覽器本機辨識，須人工確認後再進入差異比對。</p><div class="r07-tools"><input type="file" id="r076-ocr-file" accept="image/png,image/jpeg,image/webp"><button type="button" class="r07-btn" id="r076-ocr-cancel">關閉 OCR</button></div><div id="r076-ocr-results" aria-live="polite">尚未選擇截圖。</div></section>
       <form id="r07-editor" class="r07-editor hidden"><div class="r07-form-title" data-r07-form-title>新增紀錄</div><div class="r07-grid"><label>日期（必填）<input name="r07-date" type="date" required></label><label class="r07-factory-field">工廠（必選，廠區自動帶入）<select name="r07-factory"><option value="">請選擇…</option>${AREAS.map(a=>`<optgroup label="${a}">${AREA_FACTORIES[a].map(f=>`<option value="${f}">${f}</option>`).join('')}</optgroup>`).join('')}</select></label><label class="r07-pipe-field">管道編號<input name="r07-pipe" list="r076-pipe-list" maxlength="24" placeholder="例如 AL01"></label><label class="r07-amount-field">干擾流量 (NM³)<input name="r07-amount" type="number" step="any" min="0" placeholder="0 或正數"></label><label class="r07-approval-field">核備日期（選填）<input name="r07-approval-date" type="date"></label><label class="r07-approval-field">公文（選填）<input name="r07-approval-doc" type="text" maxlength="120" placeholder="請輸入公文文號"></label><label class="r07-wide">內容（必填）<textarea name="r07-content" rows="3" required maxlength="6000">熱擾動</textarea></label></div><div class="r07-tools"><button type="submit" class="r07-btn primary">儲存紀錄</button><button type="button" id="r07-cancel" class="r07-btn">取消</button></div></form>
-      <form id="r07-batch-editor" class="r07-editor hidden"><div class="r07-form-title">干擾流量廠區批次輸入</div><div class="r080-batch-choices"><label>日期（必填）<input name="r07-batch-date" type="date" required></label><label>廠區（必選）<select name="r080-area" required><option value="">請選擇廠區…</option>${AREAS.map(a=>`<option value="${html(a)}">${html(a)}</option>`).join('')}</select></label></div><p>自動列出此廠區所有工廠與已設定管道。空白與 0 不新增，也不刪除既有資料；若已有資料，需先差異確認。</p><div id="r080-batch-grid"></div><div class="r07-tools"><span data-r080-batch-count></span><button type="submit" class="r07-btn primary">檢查差異（尚不儲存）</button><button type="button" id="r07-batch-cancel" class="r07-btn">取消</button></div></form>
+      <form id="r07-batch-editor" class="r07-editor hidden"><div class="r07-form-title">干擾流量廠區批次輸入</div><div class="r080-batch-choices"><label>日期（必填）<input name="r07-batch-date" type="date" required></label><label>廠區（必選）<select name="r080-area" required><option value="">請選擇廠區…</option>${AREAS.map(a=>`<option value="${html(a)}">${html(a)}</option>`).join('')}</select></label></div><p>自動列出此廠區所有工廠與已設定管道。空白與 0 不新增，也不刪除既有資料；若已有單筆資料，儲存時自動取代該筆；多筆原始紀錄或雲端版本衝突會停止提交。</p><div id="r080-batch-grid"></div><div class="r07-tools"><span data-r080-batch-count></span><button type="submit" class="r07-btn primary">儲存當日紀錄</button><button type="button" id="r07-batch-cancel" class="r07-btn">取消</button></div></form>
       <div id="r078-approval-modal" class="r078-modal hidden" aria-live="polite"></div><div id="r080-exclusion-modal" class="r078-modal hidden" aria-live="polite"></div><div id="r080-catalog-modal" class="r078-modal hidden" aria-live="polite"></div><div id="r07-results"></div>
       <section id="r07-import-panel" class="r07-import hidden"><h3>Excel／CSV 干擾流量匯入與差異比對</h3><p>使用標準欄位「日期、工廠、管道編號、干擾流量 (NM³)、內容」。上傳後會重新讀取 Firebase 雲端資料，比對「日期＋工廠＋管道編號」的流量和內容；先逐筆勾選，再進行交易提交，沒有選取的資料不變。</p><div class="r07-tools"><button type="button" class="r07-btn" id="r07-template">下載 CSV 範本</button><input type="file" id="r07-file" accept=".xlsx,.xls,.csv"><button type="button" id="r07-confirm-import" class="r07-btn primary" disabled>確認已選取差異並儲存雲端</button><button type="button" id="r074-history-toggle" class="r07-btn">匯入歷史／復原</button></div><div id="r07-import-preview" aria-live="polite"></div><section id="r074-history" class="r074-history hidden"></section></section>`;
     header.insertAdjacentElement('afterend',el);

@@ -3188,8 +3188,17 @@ html.flare-ui-booting body::before{content:"廠區廢氣燃燒塔管制表載入
                         const dateTd = document.createElement('td');
                         dateTd.rowSpan = areaRowSpan;
                         dateTd.className = 'r082-dates-cell';
-                        dateTd.textContent = days.dates.length
-                            ? days.dates.map(formatMonthDay).join('、') : '－';
+                        const redDays = new Set(days.approvedDates || []);
+                        if (days.dates.length) {
+                            days.dates.forEach((day, i) => {
+                                if (i) dateTd.appendChild(document.createTextNode('、'));
+                                const span = document.createElement('span');
+                                span.textContent = formatMonthDay(day);
+                                span.className = redDays.has(day) ? 'r083-approved-date' : 'r083-unapproved-date';
+                                span.title = redDays.has(day) ? '已剔除（核備日期及公文完整）' : '未剔除';
+                                dateTd.appendChild(span);
+                            });
+                        } else dateTd.textContent = '－';
                         dateTd.title = days.dates.length ? days.dates.join('、') : '無有效干擾流量紀錄';
                         const approvedTd = document.createElement('td');
                         approvedTd.rowSpan = areaRowSpan;
@@ -3776,9 +3785,9 @@ html.flare-ui-booting body::before{content:"廠區廢氣燃燒塔管制表載入
 <script type="module" src="./sync-guard.js?v=20261027-1"></script>
 <script type="module" src="./cloud-sync-fix.js?v=20261120-r0791-1"></script>
 <script src="./ocr-lite.js?v=20261113-r076-1"></script>
-<script src="./r07.js?v=20261203-r081-1"></script>
-<script src="./r081-stats.js?v=20261204-r082-1"></script>
-<script src="./layout-redesign.js?v=20261204-r082-1"></script>
+<script src="./r07.js?v=20261204-r083-1"></script>
+<script src="./r081-stats.js?v=20261204-r083-1"></script>
+<script src="./layout-redesign.js?v=20261204-r083-1"></script>
 <script src="./amount-edit.js?v=20261120-r0791-1"></script>
 <script src="../ehs-home-button.js?v=20261005-1"></script></body>
 </html>

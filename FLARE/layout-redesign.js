@@ -307,6 +307,8 @@
     .report-table .r082-dates-head,
     .report-table td.r082-dates-cell { background:#edf5ff !important; color:#244b7c !important; }
     .report-table td.r082-dates-cell { font-size:11px !important; line-height:1.65 !important; overflow-wrap:anywhere; max-width:230px; }
+    .report-table td.r082-dates-cell .r083-approved-date{color:#b91c1c !important;font-weight:900 !important;}
+    .report-table td.r082-dates-cell .r083-unapproved-date{color:#244b7c !important;font-weight:500 !important;}
     .report-table td.r081-approved-cell,
     .report-table td.r081-unapproved-cell { vertical-align:middle !important; font-size:15px !important; }
     .report-table .r081-approved-head,

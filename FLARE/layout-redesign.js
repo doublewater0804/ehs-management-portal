@@ -263,7 +263,7 @@
       padding-bottom:0 !important;
     }
     html.flare-report-view .report-panel {
-      width:min(1320px,100%) !important;
+      width:min(1520px,100%) !important;
       min-width:0 !important;
       margin:0 auto !important;
     }
@@ -273,10 +273,11 @@
       border-radius:12px !important;
       background:#fff !important;
       box-shadow:var(--flare-shadow) !important;
-      overflow:hidden;
+      overflow-x:auto !important;
     }
     .report-table {
       width:100% !important;
+      min-width:1370px !important;
       border-collapse:collapse !important;
       color:#253248 !important;
       font-size:13px !important;
@@ -301,6 +302,14 @@
       color:var(--flare-blue-strong) !important;
       font-weight:900 !important;
     }
+    /* R0.8.1: visually separate new day-status columns; original factory/area columns remain. */
+    .report-table .r081-group-head { background:#e9f2ff !important; white-space:nowrap; }
+    .report-table .r081-approved-head,
+    .report-table td.r081-approved-cell { background:#fff1f2 !important; color:#b91c1c !important; font-weight:800 !important; }
+    .report-table .r081-unapproved-head,
+    .report-table td.r081-unapproved-cell { background:#effdf3 !important; color:#166534 !important; font-weight:800 !important; }
+    .report-table tfoot .r081-totals-row td { border-top:2px solid #a7b9d6 !important; font-size:13px !important; font-weight:800 !important; }
+    .report-table tfoot .r081-totals-caption { background:#e8f1ff !important; color:#17417b !important; text-align:left !important; padding-left:16px !important; }
     .report-table .text-blue-600 { color:var(--flare-blue-strong) !important; font-weight:900 !important; }
     .factory-label { color:#27364c !important; font-weight:700 !important; }
     .screen-remark-editor {
@@ -504,7 +513,7 @@
       .flare-summary-card { min-height:82px; padding:13px 14px; }
       .flare-summary-value { font-size:22px; }
       html.flare-report-view .report-card { overflow-x:auto; }
-      .report-table { min-width:900px; }
+      .report-table { min-width:1370px !important; }
       #flare-input-workspace .flare-input-content { padding:14px; }
       #flare-input-workspace .flare-input-header { padding:15px; }
       #flare-input-workspace .flare-input-tabs { padding:0 8px; }
@@ -629,7 +638,7 @@
         url.searchParams.set('year',String(document.getElementById('view-year')?.value||new Date().getFullYear()));
         interference.href=url.href;
       });
-      interference.innerHTML = `干擾流量天數：<strong id="r07-interference-days-${suffix}">0</strong> 天 ↗`;
+      interference.innerHTML = `干擾流量之使用事件日數：<strong id="r07-interference-days-${suffix}">0</strong> 天 ↗`;
       body.appendChild(interference);
       card.append(iconEl, body);
       return card;

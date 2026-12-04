@@ -1007,7 +1007,7 @@
     const shell=document.querySelector('.app-shell'),header=shell?.firstElementChild;
     if(!shell||!header)return;
     const el=document.createElement('section');el.id='r07-workspace';el.dataset.kind=kind;el.className='no-print';
-    el.innerHTML=`<div class="r07-head"><div><h2>${kind==='event'?'① FLARE 使用事件及原因':'② 干擾流量管理'}</h2><p><span data-r07-year></span> 年度｜<span data-r07-count></span></p></div><div class="r07-tools"><a href="./index.html" class="r07-btn">← 返回統計報表</a><button type="button" id="r07-new" class="r07-btn primary">＋ 新增紀錄</button><button type="button" id="r080-catalog-open" class="r07-btn">工廠／管道設定</button><button type="button" id="r076-ocr-toggle" class="r07-btn" aria-expanded="false">OCR 辨識匯入</button><button type="button" id="r07-import-toggle" class="r07-btn" aria-controls="r07-import-panel" aria-expanded="false">匯入 CSV</button><button type="button" id="r07-csv" class="r07-btn">匯出 CSV</button><button type="button" id="r07-print" class="r07-btn">列印</button></div></div>
+    el.innerHTML=`<div class="r07-head"><div><h2>${kind==='event'?'① FLARE 使用事件及原因':'② 干擾流量之使用事件日管理'}</h2><p><span data-r07-year></span> 年度｜<span data-r07-count></span></p></div><div class="r07-tools"><a href="./index.html" class="r07-btn">← 返回統計報表</a><button type="button" id="r07-new" class="r07-btn primary">＋ 新增紀錄</button><button type="button" id="r080-catalog-open" class="r07-btn">工廠／管道設定</button><button type="button" id="r076-ocr-toggle" class="r07-btn" aria-expanded="false">OCR 辨識匯入</button><button type="button" id="r07-import-toggle" class="r07-btn" aria-controls="r07-import-panel" aria-expanded="false">匯入 CSV</button><button type="button" id="r07-csv" class="r07-btn">匯出 CSV</button><button type="button" id="r07-print" class="r07-btn">列印</button></div></div>
       <div class="r07-review" id="r07-review-warning"></div>
       <div class="r07-filter"><label>廠區篩選 <select id="r07-area-filter"><option value="">全部廠區</option>${AREAS.map(a=>`<option value="${a}">${a}</option>`).join('')}</select></label><span>同日同工廠、同管道自動彙總顯示；原始紀錄仍可逐筆修改。</span></div>
       <div class="r07-message" id="r07-message" aria-live="polite"></div><datalist id="r076-pipe-list">${Object.entries(pipeCatalog).map(([pipe,factory])=>`<option value="${html(pipe)}" label="${html(factory)}"></option>`).join('')}</datalist>
@@ -1110,7 +1110,7 @@
       if(isManager){
         const currentKind=isEvent?'event':'interference';
         el.dataset.kind=currentKind;
-        el.querySelector('.r07-head h2').textContent=isEvent?'① FLARE 使用事件及原因':'② 干擾流量管理';
+        el.querySelector('.r07-head h2').textContent=isEvent?'① FLARE 使用事件及原因':'② 干擾流量之使用事件日管理';
         el.querySelector('.r07-filter').classList.toggle('hidden',!isInterference);
         el.querySelector('#r07-import-toggle').classList.toggle('hidden',!isInterference);
         el.querySelector('#r076-ocr-toggle').classList.toggle('hidden',!isInterference);

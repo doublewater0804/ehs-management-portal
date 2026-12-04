@@ -245,7 +245,7 @@ html.flare-ui-booting body::before{content:"廠區廢氣燃燒塔管制表載入
 </div>
 <div class="flex flex-wrap gap-2 no-print items-center">
 <a id="flare-r07-event-link" class="flare-r07-top-btn" href="./index.html?view=r07-event">① FLARE 使用事件及原因</a>
-<a id="flare-r07-interference-link" class="flare-r07-top-btn" href="./index.html?view=r07-interference">② 干擾流量</a>
+<a id="flare-r07-interference-link" class="flare-r07-top-btn" href="./index.html?view=r07-interference">② 干擾流量之使用事件日</a>
 <div class="top-import-control" id="top-import-control">
 <button class="bg-blue-600 text-white px-4 py-2 rounded shadow hover:bg-blue-700 transition text-sm font-bold" id="top-import-toggle" type="button">匯入資料 ▼</button>
 <div class="top-import-menu hidden" id="top-import-menu">
@@ -626,12 +626,15 @@ html.flare-ui-booting body::before{content:"廠區廢氣燃燒塔管制表載入
 <th rowspan="3" width="90">廠處</th>
 <th colspan="7" id="report-period-label">統計期間(1/1 - 12/31)</th>
 <th rowspan="3" width="40">合計</th>
+<th colspan="2" class="r081-group-head" title="依②干擾流量之使用事件日計算，核備日期與公文均填寫即歸類為已剔除；不連動既有人工剔除清單。">干擾流量之使用事件日（日）</th>
 </tr>
 <tr class="bg-gray-50">
 <th rowspan="2" width="70">定檢類型</th>
 <th colspan="3">定檢</th>
 <th colspan="2">非定檢</th>
 <th rowspan="2" width="35">合計</th>
+<th rowspan="2" width="66" class="r081-approved-head">已剔除</th>
+<th rowspan="2" width="66" class="r081-unapproved-head">未剔除</th>
 </tr>
 <tr class="bg-gray-50">
 <th width="105">預計定檢期間</th>
@@ -644,6 +647,7 @@ html.flare-ui-booting body::before{content:"廠區廢氣燃燒塔管制表載入
 <tbody id="stats-body">
 <!-- 由 JS 動態生成內容 -->
 </tbody>
+<tfoot id="r081-stats-foot"><tr class="r081-totals-row"><td colspan="10" class="r081-totals-caption">干擾流量之使用事件日合計（各廠處日數加總）</td><td id="r081-approved-total" class="r081-approved-cell">0</td><td id="r081-unapproved-total" class="r081-unapproved-cell">0</td></tr></tfoot>
 </table>
 </div>
 <!-- R0.7 其他備註；既有 R0.6 文字只做遷移來源備份，絕不覆蓋此欄。 -->
@@ -3085,6 +3089,16 @@ html.flare-ui-booting body::before{content:"廠區廢氣燃燒塔管制表載入
         }
 
         // 核心渲染邏輯
+        // R0.8.1: statistics are read-only and derive solely from ② interference records.
+        // Do not alter original FLARE event totals, excludedDays, or Firestore documents.
+        function getR081Summary(year) {
+            const factoryNames = Object.values(factoryConfig).flat();
+            const r07 = window.FlareR07;
+            const summarize = window.FlareR081?.summarize;
+            if (!r07 || typeof summarize !== 'function') return null;
+            return summarize(year, r07.getRecords(), r07.getAreaMeta(), r07.areaOf, factoryNames);
+        }
+
         function renderAll() {
             const year = parseInt(document.getElementById('view-year').value);
             document.getElementById('display-year').innerText = year;
@@ -3101,6 +3115,7 @@ html.flare-ui-booting body::before{content:"廠區廢氣燃燒塔管制表載入
             loadManualRemarksForRender(year);
             renderSchedulePeriodsList();
 
+            const r081Summary = getR081Summary(year);
             let areaDayCounters = { "麥寮區": new Set(), "海豐區": new Set(), "HAC廠": new Set() };
 
             Object.entries(factoryConfig).forEach(([area, factories]) => {
@@ -3157,6 +3172,8 @@ html.flare-ui-booting body::before{content:"廠區廢氣燃燒塔管制表載入
                     const factoryTotal = new Set(fEvents.map(e => e.date)).size;
                     tr.innerHTML += `<td class="bg-gray-100 font-bold">${factoryTotal || ''}</td>`;
 
+                    // R0.8.1: new facility-level columns from valid positive interference rows.
+                    const r081Days = r081Summary?.byFacility[factory] || { approved: 0, unapproved: 0 };
                     // G. 區域總計 (聯集結果)
                     if (index === 0) {
                         const totalTd = document.createElement('td');
@@ -3166,6 +3183,13 @@ html.flare-ui-booting body::before{content:"廠區廢氣燃燒塔管制表載入
                         tr.appendChild(totalTd);
                     }
 
+                    const approvedTd = document.createElement('td');
+                    approvedTd.className = 'r081-approved-cell';
+                    approvedTd.textContent = r081Days.approved || '－';
+                    const unapprovedTd = document.createElement('td');
+                    unapprovedTd.className = 'r081-unapproved-cell';
+                    unapprovedTd.textContent = r081Days.unapproved || '－';
+                    tr.append(approvedTd, unapprovedTd);
                     statsBody.appendChild(tr);
                 });
 
@@ -3173,6 +3197,12 @@ html.flare-ui-booting body::before{content:"廠區廢氣燃燒塔管制表載入
                 document.getElementById(`total-cell-${area}`).innerText = areaTotalSet.size;
                 
             });
+
+            // Footer totals are sums of visible departments, not unique area calendar days.
+            const approvedTotalEl = document.getElementById('r081-approved-total');
+            const unapprovedTotalEl = document.getElementById('r081-unapproved-total');
+            if (approvedTotalEl) approvedTotalEl.textContent = String(r081Summary?.approvedTotal ?? 0);
+            if (unapprovedTotalEl) unapprovedTotalEl.textContent = String(r081Summary?.unapprovedTotal ?? 0);
 
             // 更新摘要
             document.getElementById('summary-mai-liao').innerText = areaDayCounters["麥寮區"].size;
@@ -3741,8 +3771,9 @@ html.flare-ui-booting body::before{content:"廠區廢氣燃燒塔管制表載入
 <script type="module" src="./sync-guard.js?v=20261027-1"></script>
 <script type="module" src="./cloud-sync-fix.js?v=20261120-r0791-1"></script>
 <script src="./ocr-lite.js?v=20261113-r076-1"></script>
-<script src="./r07.js?v=20261203-r080-1"></script>
-<script src="./layout-redesign.js?v=20261120-r079-1"></script>
+<script src="./r07.js?v=20261203-r081-1"></script>
+<script src="./r081-stats.js?v=20261203-r081-1"></script>
+<script src="./layout-redesign.js?v=20261203-r081-1"></script>
 <script src="./amount-edit.js?v=20261120-r0791-1"></script>
 <script src="../ehs-home-button.js?v=20261005-1"></script></body>
 </html>

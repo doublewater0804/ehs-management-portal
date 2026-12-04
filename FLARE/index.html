@@ -626,13 +626,14 @@ html.flare-ui-booting body::before{content:"廠區廢氣燃燒塔管制表載入
 <th rowspan="3" width="90">廠處</th>
 <th colspan="7" id="report-period-label">統計期間(1/1 - 12/31)</th>
 <th rowspan="3" width="40">合計</th>
-<th colspan="2" class="r081-group-head" title="依②干擾流量之使用事件日計算，核備日期與公文均填寫即歸類為已剔除；不連動既有人工剔除清單。">干擾流量之使用事件日（日）</th>
+<th colspan="3" class="r081-group-head" title="依②紀錄，按工廠及日期去重；核備日期與公文完整者列為已剔除（僅分類，不連動原人工剔除）。">干擾流量之使用事件日（日）</th>
 </tr>
 <tr class="bg-gray-50">
 <th rowspan="2" width="70">定檢類型</th>
 <th colspan="3">定檢</th>
 <th colspan="2">非定檢</th>
 <th rowspan="2" width="35">合計</th>
+<th rowspan="2" width="170" class="r082-dates-head">發生時間</th>
 <th rowspan="2" width="66" class="r081-approved-head">已剔除</th>
 <th rowspan="2" width="66" class="r081-unapproved-head">未剔除</th>
 </tr>
@@ -647,7 +648,6 @@ html.flare-ui-booting body::before{content:"廠區廢氣燃燒塔管制表載入
 <tbody id="stats-body">
 <!-- 由 JS 動態生成內容 -->
 </tbody>
-<tfoot id="r081-stats-foot"><tr class="r081-totals-row"><td colspan="10" class="r081-totals-caption">干擾流量之使用事件日合計（各廠處日數加總）</td><td id="r081-approved-total" class="r081-approved-cell">0</td><td id="r081-unapproved-total" class="r081-unapproved-cell">0</td></tr></tfoot>
 </table>
 </div>
 <!-- R0.7 其他備註；既有 R0.6 文字只做遷移來源備份，絕不覆蓋此欄。 -->
@@ -3089,7 +3089,7 @@ html.flare-ui-booting body::before{content:"廠區廢氣燃燒塔管制表載入
         }
 
         // 核心渲染邏輯
-        // R0.8.1: statistics are read-only and derive solely from ② interference records.
+        // R0.8.2: read-only statistics by 工廠＋date, from ② interference records.
         // Do not alter original FLARE event totals, excludedDays, or Firestore documents.
         function getR081Summary(year) {
             const factoryNames = Object.values(factoryConfig).flat();
@@ -3172,24 +3172,35 @@ html.flare-ui-booting body::before{content:"廠區廢氣燃燒塔管制表載入
                     const factoryTotal = new Set(fEvents.map(e => e.date)).size;
                     tr.innerHTML += `<td class="bg-gray-100 font-bold">${factoryTotal || ''}</td>`;
 
-                    // R0.8.1: new facility-level columns from valid positive interference rows.
-                    const r081Days = r081Summary?.byFacility[factory] || { approved: 0, unapproved: 0 };
-                    // G. 區域總計 (聯集結果)
+                    // G. 工廠合計及 R0.8.2 干擾使用事件日（同工廠＋日期去重）。
+                    // Only the first 廠處 row creates these rowspan cells; other rows do not
+                    // repeat the same 工廠 counts or affect the original event-day calculations.
                     if (index === 0) {
                         const totalTd = document.createElement('td');
                         totalTd.rowSpan = areaRowSpan;
                         totalTd.id = `total-cell-${area}`;
                         totalTd.className = "font-bold text-lg text-blue-700 bg-white";
                         tr.appendChild(totalTd);
-                    }
 
-                    const approvedTd = document.createElement('td');
-                    approvedTd.className = 'r081-approved-cell';
-                    approvedTd.textContent = r081Days.approved || '－';
-                    const unapprovedTd = document.createElement('td');
-                    unapprovedTd.className = 'r081-unapproved-cell';
-                    unapprovedTd.textContent = r081Days.unapproved || '－';
-                    tr.append(approvedTd, unapprovedTd);
+                        const areaName = area === 'HAC廠' ? '醋酸廠' :
+                            (area === '麥寮區' ? '麥寮廠' : '海豐廠');
+                        const days = r081Summary?.byArea[areaName] || { dates: [], approved: 0, unapproved: 0 };
+                        const dateTd = document.createElement('td');
+                        dateTd.rowSpan = areaRowSpan;
+                        dateTd.className = 'r082-dates-cell';
+                        dateTd.textContent = days.dates.length
+                            ? days.dates.map(formatMonthDay).join('、') : '－';
+                        dateTd.title = days.dates.length ? days.dates.join('、') : '無有效干擾流量紀錄';
+                        const approvedTd = document.createElement('td');
+                        approvedTd.rowSpan = areaRowSpan;
+                        approvedTd.className = 'r081-approved-cell';
+                        approvedTd.textContent = days.approved || '－';
+                        const unapprovedTd = document.createElement('td');
+                        unapprovedTd.rowSpan = areaRowSpan;
+                        unapprovedTd.className = 'r081-unapproved-cell';
+                        unapprovedTd.textContent = days.unapproved || '－';
+                        tr.append(dateTd, approvedTd, unapprovedTd);
+                    }
                     statsBody.appendChild(tr);
                 });
 
@@ -3197,12 +3208,6 @@ html.flare-ui-booting body::before{content:"廠區廢氣燃燒塔管制表載入
                 document.getElementById(`total-cell-${area}`).innerText = areaTotalSet.size;
                 
             });
-
-            // Footer totals are sums of visible departments, not unique area calendar days.
-            const approvedTotalEl = document.getElementById('r081-approved-total');
-            const unapprovedTotalEl = document.getElementById('r081-unapproved-total');
-            if (approvedTotalEl) approvedTotalEl.textContent = String(r081Summary?.approvedTotal ?? 0);
-            if (unapprovedTotalEl) unapprovedTotalEl.textContent = String(r081Summary?.unapprovedTotal ?? 0);
 
             // 更新摘要
             document.getElementById('summary-mai-liao').innerText = areaDayCounters["麥寮區"].size;
@@ -3772,8 +3777,8 @@ html.flare-ui-booting body::before{content:"廠區廢氣燃燒塔管制表載入
 <script type="module" src="./cloud-sync-fix.js?v=20261120-r0791-1"></script>
 <script src="./ocr-lite.js?v=20261113-r076-1"></script>
 <script src="./r07.js?v=20261203-r081-1"></script>
-<script src="./r081-stats.js?v=20261203-r081-1"></script>
-<script src="./layout-redesign.js?v=20261203-r081-1"></script>
+<script src="./r081-stats.js?v=20261204-r082-1"></script>
+<script src="./layout-redesign.js?v=20261204-r082-1"></script>
 <script src="./amount-edit.js?v=20261120-r0791-1"></script>
 <script src="../ehs-home-button.js?v=20261005-1"></script></body>
 </html>

@@ -1,7 +1,6 @@
-/* FLARE R0.8.1 – read-only annual interference-event day statistics.
- * Source: R0.7/R0.8 interference records and date+area approval metadata.
- * Classification is based on completed approval date AND document number;
- * this module never edits excludedDays, original events, or Firestore data.
+/* FLARE R0.8.2 – read-only annual interference-event statistics, by area (工廠) and date.
+ * Data source: ② original positive interference records + date/area approval metadata.
+ * This script never writes Firebase, alters events, or edits the existing excludedDays list.
  */
 (function (global) {
   'use strict';
@@ -14,67 +13,72 @@
     return dt.getUTCFullYear() === y && dt.getUTCMonth() + 1 === m && dt.getUTCDate() === d;
   };
 
+  const nonempty = value => String(value ?? '').trim();
+  const hasValidApprovalDate = date => /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+    validDate(date, Number(date.slice(0, 4)));
+
+  /**
+   * Each group is one 工廠 and one date; a 工廠 may have many 廠處/pipes on the date.
+   * No one-day count is repeated for each 廠處. The report does NOT show annual totals.
+   * Original departments outside the report's configured rows remain untouched and uncounted.
+   */
   function summarize(year, records, areaMeta, areaOf, displayedFacilities) {
-    const byFacility = Object.create(null);
-    const allowed = new Set(Array.isArray(displayedFacilities) ? displayedFacilities : []);
     const rows = Array.isArray(records) ? records : [];
     const meta = areaMeta && typeof areaMeta === 'object' ? areaMeta : {};
-    const uniqueDays = new Set();
-    const legacyApprovals = new Map();
-    const yearNum = Number(year);
+    const allowed = new Set(Array.isArray(displayedFacilities) ? displayedFacilities : []);
     const areaFor = typeof areaOf === 'function' ? areaOf : () => '';
+    const yearNum = Number(year);
+    const legacyApprovals = new Map();
+    const datesByArea = new Map();
 
-    // Collect historical approval values only as a compatibility fallback.
-    // Conflicting nonempty legacy values MUST NOT be treated as an approval.
+    // Preserve historical metadata fallback. Mixed historical approvals are ambiguous;
+    // they may NEVER be used to infer that an unconfirmed day was approved.
     for (const row of rows) {
       if (!row || row.kind !== 'interference' || !validDate(row.date, yearNum)) continue;
       const area = areaFor(row.factory);
       if (!area) continue;
       const key = `${row.date}|${area}`;
       if (!legacyApprovals.has(key)) legacyApprovals.set(key, { dates: new Set(), docs: new Set() });
-      const entry = legacyApprovals.get(key);
-      if (String(row.approvalDate || '').trim()) entry.dates.add(String(row.approvalDate).trim());
-      if (String(row.approvalDoc || '').trim()) entry.docs.add(String(row.approvalDoc).trim());
+      const old = legacyApprovals.get(key);
+      if (nonempty(row.approvalDate)) old.dates.add(nonempty(row.approvalDate));
+      if (nonempty(row.approvalDoc)) old.docs.add(nonempty(row.approvalDoc));
     }
 
-    let approvedTotal = 0;
-    let unapprovedTotal = 0;
     for (const row of rows) {
       if (!row || row.kind !== 'interference' || !validDate(row.date, yearNum)) continue;
-      const factory = String(row.factory || '').trim();
-      // Only count departments actually displayed in the original annual report.
-      if (!allowed.has(factory)) continue;
+      const facility = nonempty(row.factory);
+      if (!allowed.has(facility)) continue;
       const amount = Number(row.amount);
-      // null, empty, zero, negative, and unconfirmed legacy entries are invalid.
       if (row.amount === null || row.amount === undefined || row.amount === '' ||
-          !Number.isFinite(amount) || amount <= 0 || row.needsReview === true) continue;
-      const area = areaFor(factory);
+        !Number.isFinite(amount) || amount <= 0 || row.needsReview === true) continue;
+      const area = areaFor(facility);
       if (!area) continue;
-      const dayKey = `${row.date}|${factory}`;
-      if (uniqueDays.has(dayKey)) continue;
-      uniqueDays.add(dayKey);
-
-      const areaKey = `${row.date}|${area}`;
-      const hasMeta = Object.prototype.hasOwnProperty.call(meta, areaKey);
-      const info = hasMeta && meta[areaKey] && typeof meta[areaKey] === 'object' ? meta[areaKey] : null;
-      const old = legacyApprovals.get(areaKey);
-      // Explicit metadata is authoritative even if its fields have been cleared.
-      // A property explicitly cleared to '' overrides legacy values; a truly
-      // absent property (e.g. old metadata containing submitDate only) falls back.
-      const dateSpecified = info && Object.prototype.hasOwnProperty.call(info, 'approvalDate');
-      const docSpecified = info && Object.prototype.hasOwnProperty.call(info, 'approvalDoc');
-      const approvalDate = dateSpecified ? String(info.approvalDate || '').trim() :
-        (old && old.dates.size === 1 ? [...old.dates][0] : '');
-      const approvalDoc = docSpecified ? String(info.approvalDoc || '').trim() :
-        (old && old.docs.size === 1 ? [...old.docs][0] : '');
-      const approved = validDate(approvalDate, Number(approvalDate.slice(0,4))) && !!approvalDoc;
-
-      if (!byFacility[factory]) byFacility[factory] = { approved: 0, unapproved: 0 };
-      byFacility[factory][approved ? 'approved' : 'unapproved']++;
-      if (approved) approvedTotal++;
-      else unapprovedTotal++;
+      if (!datesByArea.has(area)) datesByArea.set(area, new Set());
+      datesByArea.get(area).add(row.date);
     }
-    return { byFacility, approvedTotal, unapprovedTotal };
+
+    const byArea = Object.create(null);
+    for (const [area, datesSet] of datesByArea.entries()) {
+      const dates = [...datesSet].sort((a, b) => b.localeCompare(a));
+      let approved = 0;
+      let unapproved = 0;
+      for (const date of dates) {
+        const key = `${date}|${area}`;
+        const info = Object.prototype.hasOwnProperty.call(meta, key) &&
+          meta[key] && typeof meta[key] === 'object' ? meta[key] : null;
+        const old = legacyApprovals.get(key);
+        const dateSpecified = info && Object.prototype.hasOwnProperty.call(info, 'approvalDate');
+        const docSpecified = info && Object.prototype.hasOwnProperty.call(info, 'approvalDoc');
+        const approvalDate = dateSpecified ? nonempty(info.approvalDate) :
+          (old && old.dates.size === 1 ? [...old.dates][0] : '');
+        const approvalDoc = docSpecified ? nonempty(info.approvalDoc) :
+          (old && old.docs.size === 1 ? [...old.docs][0] : '');
+        if (hasValidApprovalDate(approvalDate) && approvalDoc) approved++;
+        else unapproved++;
+      }
+      byArea[area] = { dates, approved, unapproved };
+    }
+    return { byArea };
   }
 
   global.FlareR081 = Object.freeze({ summarize });

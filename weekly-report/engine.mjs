@@ -1,8 +1,9 @@
+import {weeklyPermit, label as permitLabel, closed as permitClosed} from '../env-permit/model.mjs';
 /* EHS 週報：可同時於瀏覽器（預覽）與 Node.js（發送）執行。無網路副作用。 */
 export const FACTORIES = ['ARO1廠','SM廠麥寮','PABS廠(麥寮)','PC廠','HAC廠','ARO2廠','ARO3廠','SM廠海豐','合成酚廠','PP廠'];
 export const DEFAULT_CONFIG = Object.freeze({
   version:2, enabled:false, day:0, hour:18, minute:0, timezone:'Asia/Taipei',
-  sections:{tasks:true,projects:true,flare:true},
+  sections:{tasks:true,projects:true,flare:true,permits:false},
   features:{showDescription:true,showTodo:true,showWeeklyUpdates:true,showCompletedThisWeek:true},
   customSources:[], maxItems:150,
 });
@@ -13,7 +14,7 @@ export function normalizeConfig(raw={}){
   const conf={...DEFAULT_CONFIG,...src};
   conf.sections={...DEFAULT_CONFIG.sections,...(src.sections||{})};
   conf.features={...DEFAULT_CONFIG.features,...(src.features||{})};
-  for(const k of Object.keys(DEFAULT_CONFIG.sections))conf.sections[k]=conf.sections[k]!==false;
+  for(const k of Object.keys(DEFAULT_CONFIG.sections))conf.sections[k]=k==='permits'?conf.sections[k]===true:conf.sections[k]!==false;
   for(const k of Object.keys(DEFAULT_CONFIG.features))conf.features[k]=conf.features[k]!==false;
   conf.enabled=src.enabled===true;
   conf.day=Number.isInteger(Number(src.day))&&Number(src.day)>=0&&Number(src.day)<=6?Number(src.day):0;
@@ -204,6 +205,19 @@ export function buildReport(data,config=DEFAULT_CONFIG,now=new Date(),options={}
           if(changes.length){lines.push('','上週補登／修正（廠區日數）：');changes.forEach(x=>lines.push(`${x.factory}：${previous.get(x.factory)} → ${x.days} 天`));}
         }
       }
+    }
+  }
+  if(conf.sections.permits){
+    if(!Array.isArray(data.permits))lines.push('','【環保許可證照】資料來源未取得，請確認。');
+    else {
+      const eligible=data.permits.filter(c=>!createdAfterCutoff(c.createdAt,options.official?now:null));
+      const p=weeklyPermit(eligible,range,conf.maxItems);
+      lines.push('',`【環保許可證照】未結案 ${p.open.length} 件｜逾期期限 ${p.overdue.length} 項｜本週有進度 ${p.updated.length} 件`);
+      lines.push('依實際讀取現況及已確認日期；期限逾期不等同違規。');
+      lines.push('本週進度：');for(const c of p.updated.slice(0,conf.maxItems))lines.push(`${clip(permitLabel(c),120)}｜${clip(c.stage,60)}｜${clip(c.latest,180)}`);if(!p.updated.length)lines.push('無已確認本週日期的進度');
+      lines.push('逾期管制：');for(const d of p.overdue.slice(0,conf.maxItems))lines.push(`${d.date}｜${clip(d.caseLabel,100)}｜${clip(d.title||d.kind,100)}`);if(!p.overdue.length)lines.push('無');
+      lines.push(`下週重要事項（${p.nextStart}～${p.nextEnd}）：`);for(const d of p.next.slice(0,conf.maxItems))lines.push(`${d.date}｜${clip(d.caseLabel,100)}｜${clip(d.title||d.kind,100)}`);if(!p.next.length)lines.push('無');
+      if(Math.max(p.updated.length,p.overdue.length,p.next.length)>conf.maxItems)lines.push('超過顯示上限，請至證照管制系統查看。');
     }
   }
   for(const s of conf.customSources.filter(x=>x.enabled))section(s.title,genericRows(data.custom?.[s.id]||[],s,range));

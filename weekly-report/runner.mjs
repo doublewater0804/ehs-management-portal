@@ -38,7 +38,8 @@ async function fetchSources(cfg){
   const byName={};await Promise.all(names.map(async n=>{byName[n]=await fetchList(n);}));
   const flare=cfg.sections.flare?(await db.collection('flare_control').doc('global_state').get()).data()?.state||{}:{};
   const custom={};for(const source of cfg.customSources.filter(x=>x.enabled))custom[source.id]=await fetchList(source.collection);
-  return {tasks:byName.ehs_tasks||[],projects:byName['ehs-dashboard-2024_projects']||[],flare,custom};
+  const permits=cfg.sections.permits?await fetchList('ehs_env_permit_r0/state/cases'):undefined;
+  return {tasks:byName.ehs_tasks||[],projects:byName['ehs-dashboard-2024_projects']||[],flare,custom,permits};
 }
 async function build(cfg,cutoff,official=true){
   const data=await fetchSources(cfg);

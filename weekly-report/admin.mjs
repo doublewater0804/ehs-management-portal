@@ -2,7 +2,7 @@ import {initializeApp,getApp,getApps} from 'https://www.gstatic.com/firebasejs/1
 import {getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js';
 import {getFirestore,doc,getDoc,setDoc,collection,getDocs,addDoc,serverTimestamp,query,orderBy,limit,where,runTransaction} from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js';
 import {firebaseConfig,ADMIN_EMAIL} from '../portal/config.js';
-import {DEFAULT_CONFIG,normalizeConfig,buildReport,localDate,localTime} from './engine.mjs';
+import {DEFAULT_CONFIG,normalizeConfig,buildReport,localDate,localTime} from './engine.mjs?v=permit-r01';
 import {nextScheduledDate,scheduleLabel,scheduleDecision} from './scheduler.mjs';
 import {heartbeatHealth,scheduledTestHealth} from './monitoring.mjs';
 const $=id=>document.getElementById(id);
@@ -70,7 +70,8 @@ async function fetchData(conf){
   const projects=conf.sections.projects?(await getDocs(collection(db,'ehs-dashboard-2024_projects'))).docs.map(x=>x.data()):[];
   const flare=conf.sections.flare?(await getDoc(doc(db,'flare_control','global_state'))).data()?.state||{}:{};
   const custom={};for(const s of conf.customSources.filter(x=>x.enabled))custom[s.id]=(await getDocs(collection(db,s.collection))).docs.map(x=>x.data());
-  return {tasks,projects,flare,custom};
+  const permits=conf.sections.permits?(await getDocs(collection(db,'ehs_env_permit_r0/state/cases'))).docs.map(x=>({...x.data(),id:x.id})):undefined;
+  return {tasks,projects,flare,custom,permits};
 }
 $('preview').onclick=async()=>{
   try{mustBeOwner();notice('正在讀取各系統資料，請稍候…');const conf=fromUI(),data=await fetchData(conf);

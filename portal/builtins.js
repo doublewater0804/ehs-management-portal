@@ -1,6 +1,7 @@
 // R0.3: register new modules in the portal's native data pipeline.
 // Existing cloud entries (including hidden or reclassified entries) take precedence.
 const registrations = [
+  {id: "env-permit-r01", title: "環保許可證照申請進度管制系統", description: "PDF 月報匯入、證照申請進度、補正及期限預警、歷史版本管理。", href: "env-permit/index.html?v=r01", category: "environment", order: 87, visible: true, favorite: false},
   {id: 'process-idle-r01', title: '製程停車與閒置設施管理系統', description: '每月 Excel 五個工作表上傳、查閱、修正、雲端保存與原始格式匯出。', href: 'process-idle/index.html?v=r01', category: 'safety', order: 125, visible: true, favorite: false},
   {id: 'esg-operating-sites', title: '台化營運據點管理系統', description: '營運據點清單、Excel 匯入匯出、統計分析與異動追溯。', href: 'esg-operating-sites/index.html?v=r01', category: 'esg', order: 90, visible: true, favorite: false},
   {

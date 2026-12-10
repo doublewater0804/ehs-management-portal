@@ -1,28 +1,10 @@
-製程停車與閒置設施管理系統 R0.1｜2026-12-09
-
-一、部署前
-1. 備份 GitHub doublewater0804/ehs-management-portal 的目前 main 分支及 commit ID。
-2. 本套件以使用者提供 1209-ehs-management-portal-main.zip 為基準（ZIP 記載 commit 68ef5e21eade4543a03ca544bd6e036fd05a8500；檔案時間 2026-12-07）。如 GitHub 已更新，請先核對，不可直接覆蓋近期修改。
-3. 不需要修改 Firebase Rules、Auth、Storage 或 GitHub Actions。
-
-二、部署步驟
-1. 解壓縮完整 ZIP，打開 ehs-management-portal-main 資料夾。
-2. 在 GitHub Repository 根目錄（main）選 Add file → Upload files。
-3. 本次實際需要新增／覆蓋的檔案只有：根目錄 index.html、portal/app.js、portal/builtins.js，以及整個 process-idle/ 資料夾。請保持其相對路徑（portal/app.js 不得上傳到根目錄）。
-   若使用整包上傳，請選取包裝資料夾內部全部檔案及資料夾，不能新增第二層 ehs-management-portal-main。隱藏檔／工作流程未修改，不必重新上傳。
-4. 核對 GitHub 顯示的異動路徑，提交 Commit changes。建議 commit 訊息：新增製程停車與閒置設施管理系統 R0.1。
-5. Pages 發布後，從 https://doublewater0804.github.io/ehs-management-portal/#safety 進入工安管理，重新整理網頁，尋找新系統。直接網址：https://doublewater0804.github.io/ehs-management-portal/process-idle/index.html?v=r01
-6. 若入口網站後台已有同名系統但網址不同，請核對後台項目，避免重複入口；本包不會自動刪除或改寫雲端清單。若新項目不存在，核對 portal/builtins.js 與快取。
-
-三、首次使用
-1. 使用既有 EHS 管理員 Google 帳號登入。
-2. 選擇管理月份（如 2026/12），點「上傳 Excel」，選取使用者自己的原始 .xlsx。
-3. 五張工作表頁籤可直接切換；點選儲存格開啟修正視窗。保留合併區域左上角編輯方式；原始文件連結不執行。
-4. 按「儲存修改」後才上傳 Firebase。重新整理或切換月份後按「載入月份」確認資料。
-5. 同月份再次上傳須確認取代；前一版本仍保留於版本資料路徑。不同月份互不覆蓋。匯出 Excel 包含五張表，不受篩選影響。
-6. 避免輸入型別誤判：保留原始型別；可手動選擇文字、數字、日期、布林或空白。新增列在資料區末端、備註之前插入。若刪除會破壞合併、註解、輔助資料或連結，系統會拒絕；請在 Excel 原檔安全調整後回匯。
-7. 本版支援原始五個名稱及順序的 .xlsx，限 4 MiB、每表 2,000 列及 100 欄。手機與平板使用橫向表格捲動。需要支援其他 Excel 結構時另行評估。
-
-四、正式驗收
-逐項確認登入、入口、五表上傳／查閱／修改、雲端保存後重新載入、歷史月份、匯出後用 Microsoft Excel 開啟、未授權帳號拒絕、iPad／iPhone Safari，以及舊系統正常。
-本次只完成靜態及 Chromium 離線／模擬測試；未操作正式 GitHub 或 Firebase。使用者原始 Excel 不含於部署 ZIP，需登入後自行上傳。
+製程停車與閒置設施管理系統 R0.2｜2026-12-10
+本次僅提供 process-idle/ 子系統，不包含根目錄、portal/ 或其他系統。
+1. 備份正式 GitHub 中 process-idle/ 原始碼或目前 commit ID。基準為先前交付的 R0.1 ZIP；未比對部署後可能存在的人工修改。
+2. 解壓 ZIP，確認內層直接為 process-idle/，將整個 process-idle 資料夾拖曳至 GitHub Repository 根目錄（main）。若已進入 GitHub 的 process-idle/，則只上傳資料夾內的檔案；不要建立第二層 process-idle/process-idle。
+3. 核對異動路徑僅為 process-idle/，提交 Commit changes。建議訊息：製程停車與閒置設施管理系統 R0.2。
+4. GitHub Pages 發布後，從既有工安管理入口進入，或直接開啟 https://doublewater0804.github.io/ehs-management-portal/process-idle/index.html?v=r02 。必要時重新整理或使用無痕視窗。
+5. 登入後自動載入最新已儲存月份；若沒有資料則上傳原始五工作表 Excel。確認標題日期、篩選、編輯與匯出。先匯出備份再正式儲存。
+6. 不需變更 Firebase Rules、Auth、Storage、入口網站根目錄或 portal/。沿用既有 Firebase Web config 的 ../portal/config.js 及首頁樣式 ../ehs-home-button.css，這些依賴已於 R0.1 入口部署。
+限制：同月份保留原有取代確認及版本；較舊日期的上傳會阻止，以免降版。R0.1 手動指定的月份鍵沿用，不自動遷移。原始路徑及連結顯示但不執行；合併、註解等結構性刪除仍受原保護。Excel 上限 4 MiB；保留原範本五表名稱、順序。
+未操作正式 GitHub、Firebase；正式登入、跨裝置及 Microsoft Excel 實機開啟仍須驗收。

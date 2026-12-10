@@ -1,5 +1,1 @@
-R0.1 回復說明
-1. 部署前記錄 GitHub main commit 與備份 ZIP。若發現異常，停止操作。
-2. 只還原本次修改的根目錄 index.html、portal/app.js、portal/builtins.js 到部署前版本，並核對後續合法變更；若確定無其他新異動，可回復本次 commit。
-3. process-idle/ 可保留不使用；如確需刪除，另確認 GitHub 目錄。入口後台若有已儲存的新項目，可由管理員設定隱藏。不要刪除舊系統、舊資料或改動 Rules。
-4. 回復前端不等於回復 Firebase。新獨立 Collection 及各月歷史版本應保留，勿清除。若要回復 Excel，以先前備份匯出檔重新上傳並儲存為新版本，或先確認既有版本資料並另行授權安全回復。
+若 R0.2 異常，使用部署前備份或 R0.1 ZIP 中的 process-idle/ 還原該子系統檔案。不得還原或覆蓋其他 EHS 子系統。原 Firestore 路徑不變，R0.1 可讀取新版儲存的 Excel，額外 dataDate 欄位可忽略。程式還原不會撤銷已正式儲存的修改；舊版本仍在 versions 路徑，若需資料復原，需另行備份並取得授權，不直接改寫正式資料。

@@ -1,4 +1,4 @@
-import {registeredRows} from './builtins.js?v=20261126-esg-r01';
+import {registeredRows} from './builtins.js?v=20261209-process-idle-r01';
 import {categories,validateRows,sorted} from './model.js?v=20261126-esg-r01';
 import {CLOUD_ENABLED,ADMIN_EMAIL} from './config.js';
 const $=id=>document.getElementById(id);

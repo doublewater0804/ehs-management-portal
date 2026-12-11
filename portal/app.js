@@ -1,14 +1,29 @@
-import {registeredRows} from './builtins.js?v=20261210-env-permit-r01';
+import {registeredRows} from './builtins.js?v=20261211-morning-r01';
 import {categories,validateRows,sorted} from './model.js?v=20261126-esg-r01';
 import {CLOUD_ENABLED,ADMIN_EMAIL} from './config.js';
 const $=id=>document.getElementById(id);
 const esc=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let morningStop=null,morningData=null,morningGeneration=0;
 let rows=[],version=0,cloud,ready=false,authorized=false,editingVersion=0,editingRows=[],adminOpen=false;
 const cat=id=>categories.find(c=>c.id===id);
 const icon=c=>`<span class="icon" style="--accent:${c.color};--tint:${c.tint}" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${c.path}"/></svg></span>`;
 const link=r=>`<a class="shortcut" href="${esc(r.href)}" target="_blank" rel="noopener noreferrer">${icon(cat(r.category))}<span>${esc(r.title)}</span><span class="arrow" aria-hidden="true">↗</span></a>`;
 function notice(text){$('notice').textContent=text;$('notice').hidden=!text;}
+function renderMorning(){
+ const panel=$('morning-reminder'),row=rows.find(r=>r.visible&&(r.id==='morning-meeting-r01'||new URL(r.href,location.href).pathname===new URL('morning-meeting/index.html',location.href).pathname));
+ const show=authorized&&ready&&!adminOpen&&!$('search').value.trim()&&(!location.hash||location.hash==='#'||location.hash==='#general')&&row&&morningData;
+ panel.hidden=!show;if(!show)return;
+ const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const pending=morningData.filter(m=>!m.deleted&&['pending','repeat'].includes(m.status));
+ const due=pending.filter(m=>!m.due||m.due<=day).length,late=pending.filter(m=>m.due&&m.due<day).length;
+ $('morning-reminder-count').textContent=`待宣導 ${pending.length} 項｜今日應宣導 ${due} 項｜逾期 ${late} 項`;
+ $('morning-reminder-link').href=row.href;
+}
+function stopMorning(){++morningGeneration;if(morningStop)morningStop();morningStop=null;morningData=null;renderMorning();}
+function startMorning(){const g=++morningGeneration;import('./morning-reminder.js?v=r01').then(m=>{if(g!==morningGeneration||!authorized)return;morningStop=m.watchMorning(data=>{if(g!==morningGeneration)return;morningData=data;renderMorning();},()=>{if(g!==morningGeneration)return;morningData=null;renderMorning();});}).catch(()=>{if(g===morningGeneration){morningData=null;renderMorning();}});}
+setInterval(renderMorning,60000);
 function render(){
+ renderMorning();
  $('search').disabled=!authorized||!ready;
  $('manage').hidden=!authorized;
  $('close-admin').hidden=!authorized||!ready;
@@ -80,13 +95,13 @@ async function start(){
   cloud.observeAuth(async user=>{
    const generation=++authGeneration;++snapshotGeneration;
    if(unsubscribe){unsubscribe();unsubscribe=null;}
-   authorized=false;ready=false;rows=[];version=0;editingRows=[];adminOpen=false;
+   authorized=false;ready=false;rows=[];version=0;editingRows=[];adminOpen=false;stopMorning();
    $('system-form').reset();$('system-form').hidden=true;
    $('logout').hidden=!user;$('login').hidden=!!user;notice('');render();
    if(!user){$('auth-status').textContent='請登入 Google 帳號以查看入口。目前僅開放 doublewater0804@gmail.com。';return;}
    try{
     await cloud.verifyAdmin();if(generation!==authGeneration)return;
-    authorized=true;$('auth-status').textContent='登入成功，正在讀取系統清單…';
+    authorized=true;startMorning();$('auth-status').textContent='登入成功，正在讀取系統清單…';
     unsubscribe=cloud.watch(async data=>{
      const snapshot=++snapshotGeneration;
      if(generation!==authGeneration)return;

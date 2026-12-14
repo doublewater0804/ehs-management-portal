@@ -12,15 +12,29 @@ export function nextDate(m,day){
  return next&&(!r.until||next<=r.until)?next:'';
 }
 export const status=m=>m.deleted?'deleted':m.status;
+export const manualRepeat=m=>m.status==='repeat'&&['specified','manual','none',undefined].includes(m.repeat?.kind);
 export const pending=m=>!m.deleted&&['pending','repeat'].includes(m.status);
-export const due=(m,d)=>pending(m)&&(!m.due||m.due<=d);
+export const due=(m,d)=>pending(m)&&(m.due?m.due<=d:!manualRepeat(m));
 export const overdue=(m,d)=>pending(m)&&!!m.due&&m.due<d;
 export const stats=(ms,d)=>({pending:ms.filter(pending).length,today:ms.filter(m=>due(m,d)).length,done:ms.filter(m=>!m.deleted&&m.status==='done').length,repeat:ms.filter(m=>!m.deleted&&m.status==='repeat').length,overdue:ms.filter(m=>overdue(m,d)).length});
 const priority={urgent:0,important:1,normal:2};
 export const sortMemos=(ms)=>[...ms].sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned)||(priority[a.priority]??2)-(priority[b.priority]??2)||(a.due||'').localeCompare(b.due||'')||(b.createdDate||'').localeCompare(a.createdDate||'')||a.id.localeCompare(b.id));
-export function completion(m,day){if(!due(m,day))throw Error('此事項未到宣導日期或已完成');const next=nextDate(m,day);return {status:next?'repeat':'done',due:next||m.due||'',lastDate:day,count:(m.count||0)+1};}
-export function validate(m){if(!m.title?.trim()||m.title.length>160)throw Error('標題必填，最多160字');if((m.content||'').length>30000)throw Error('內容最多30000字');if(!['pending','repeat','done','cancelled'].includes(m.status))throw Error('狀態無效');if(m.status==='repeat'&&(!m.repeat?.kind||m.repeat.kind==='none'))throw Error('持續宣導須設定週期');if(m.repeat?.until&&m.due&&m.repeat.until<m.due&&pending(m))throw Error('截止日不可早於預定宣導日期');if(m.link){let u;try{u=new URL(m.link)}catch{throw Error('請輸入完整網址');}if(!['https:','http:'].includes(u.protocol))throw Error('僅支援 HTTP / HTTPS 網址');}return m;}
-export const trackingStatus=m=>m.trackStatus||(m.type==='feedback'||m.type==='review'?'waiting':'none');
+export function completion(m,day){if(!due(m,day))throw Error('此事項未到宣導日期或已完成');const next=nextDate(m,day),manual=manualRepeat(m);return {status:manual||next?'repeat':'done',due:manual?'':next||m.due||'',lastDate:day,count:(Number(m.count)||0)+1};}
+export function validate(m){if(!m.title?.trim()||m.title.length>160)throw Error('標題必填，最多160字');if((m.content||'').length>30000)throw Error('內容最多30000字');if(!['pending','repeat','done','cancelled'].includes(m.status))throw Error('狀態無效');if(m.status==='repeat'&&!['daily','weekly','monthly','interval','specified','manual','none',undefined].includes(m.repeat?.kind))throw Error('無效宣導方式');if(m.repeat?.until&&m.due&&m.repeat.until<m.due&&pending(m))throw Error('截止日不可早於預定宣導日期');if(m.link){let u;try{u=new URL(m.link)}catch{throw Error('請輸入完整網址');}if(!['https:','http:'].includes(u.protocol))throw Error('僅支援 HTTP / HTTPS 網址');}return m;}
+export const rawTrackingStatus=m=>m.trackStatus||(isFeedback(m)?'waiting':'none');
+export const autoClosed=m=>!isFeedback(m)&&m.status==='done'&&rawTrackingStatus(m)==='none';
+export const trackingStatus=m=>autoClosed(m)?'closed':rawTrackingStatus(m);
+export const AUTO_RESULT='已完成宣導，無須後續追蹤';
+export function closureDate(m,history=[]){return m.closedDate||(autoClosed(m)?[m.lastDate,...history.filter(h=>h.memoId===m.id).map(h=>h.date)].filter(Boolean).sort().at(-1)||'':'');}
+export const displayResult=m=>m.result||(autoClosed(m)?AUTO_RESULT:'');
+export function autoClosePatch(m,date){return autoClosed(m)?{trackStatus:'closed',closedDate:date||'',result:m.result||AUTO_RESULT,trackDue:'',nextMeeting:false}:{};}
+// One outstanding date only; a completed date remains in immutable announcement history.
+export const meetingGroups=(m,d)=>{if(m.deleted)return [];const g=[];if(!isFeedback(m)&&due(m,d))g.push('announce');if(isTracking(m)){g.push(trackingDue(m,d)?'due':'other');if(isFeedback(m))g.push('feedback');}return g;};
+export const groupNeedsTrack=g=>g.some(x=>x!=='announce');
+export function makeMeetingEntry(m,d){return {id:m.id,groups:meetingGroups(m,d),scheduled:m.due||'',count:Number(m.count)||0};}
+export function mergeMeetingEntries(entries,items,d,done=new Set()){const out=entries.map(x=>({...x,groups:[...x.groups]}));for(const m of items){const groups=meetingGroups(m,d);if(!groups.length)continue;const e=out.find(x=>x.id===m.id);if(!e)out.push(makeMeetingEntry(m,d));else {if(!done.has('track:'+m.id)){if(groups.includes('due'))e.groups=e.groups.filter(g=>g!=='other');else if(groups.includes('other'))e.groups=e.groups.filter(g=>g!=='due');}for(const g of groups)if(!e.groups.includes(g)&&!(g==='announce'&&done.has('announce:'+m.id)))e.groups.push(g);}}return out;}
+export const meetingFinished=(e,done)=>(!e.groups.includes('announce')||done.has('announce:'+e.id))&&(!groupNeedsTrack(e.groups)||done.has('track:'+e.id));
+
 export const isTracking=m=>!m.deleted&&['waiting','working','tracking'].includes(trackingStatus(m));
 export const isClosed=m=>!m.deleted&&trackingStatus(m)==='closed';
 export const trackingDue=(m,d)=>isTracking(m)&&((!!m.trackDue&&m.trackDue<=d)||(!!m.finishDue&&m.finishDue<=d)||m.nextMeeting===true);

@@ -1,4 +1,4 @@
-import {layouts} from './layouts.js?v=r03';
+import {layouts} from './layouts.js?v=r031';
 const $=id=>document.getElementById(id), clone=x=>JSON.parse(JSON.stringify(x)), esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])), uuid=()=>crypto.randomUUID(), now=()=>new Date().toISOString(), norm=x=>String(x??'').trim();
 const DEFAULT_ROLES=[['副總經理','#7F1D1D'],['資深經理','#6B21A8'],['處長','#1E40AF'],['副處長','#0891B2'],['資工師','#047857'],['高工師','#BBF7D0'],['工程師','#DBEAFE'],['管理員','#FEF08A'],['安督員','#FDBA74'],['其他自定','#E5E7EB']];
 const safeColor=c=>typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c)?c.toUpperCase():'#E5E7EB';

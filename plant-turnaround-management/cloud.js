@@ -3,10 +3,11 @@ const el=id=>document.getElementById(id);
 const main=document.querySelector('main');
 let active=false, generation=0, auth, b, c, db, saving=false;
 const authorized=u=>!!u&&u.email===ADMIN_EMAIL&&u.emailVerified===true;
+function sync(text,state,title=text){const chip=el('cloud');chip.textContent=text;chip.dataset.state=state;chip.title=title;}
 function gate(message, {login=false,logout=false}={}) {
   main.hidden=true; main.inert=true;
   el('authNotice').hidden=false; el('authNotice').textContent=message;
-  el('cloud').textContent=message; el('login').hidden=!login; el('logout').hidden=!logout;
+  el('headerActions').hidden=true; sync(/失敗|無法/.test(message)?'連線異常':login?'尚未登入':message.includes('改用')?'帳號未授權':logout?'登入／讀取中':'尚未連線', /失敗|無法/.test(message)?'error':'pending',message); el('login').hidden=!login; el('logout').hidden=!logout;
 }
 function validatePayload(p){
   if(!p||!p.years||!Object.keys(p.years).length||!Array.isArray(p.rules)||p.rules.length!==11||!Array.isArray(p.master)||p.master.length!==6)throw Error('雲端資料格式不符，已停止讀取及寫入。');
@@ -34,7 +35,7 @@ async function observe(user){
       if(saving)throw Error('已有儲存作業進行中，請稍後再試。');
       const data=JSON.stringify(validatePayload(next));
       if(new TextEncoder().encode(data).length>850000)throw Error('資料接近 Firestore 單文件限制，請先備份並升級分年度資料架構。');
-      saving=true;
+      saving=true; sync('同步中','pending');
       try{
         await c.runTransaction(db,async tx=>{
           if(g!==generation||!authorized(auth.currentUser))throw Error('登入狀態已失效。');
@@ -44,10 +45,13 @@ async function observe(user){
         });
         revision=(revision??0)+1;
         if(g!==generation)throw Error('登入狀態已變更，請重新登入查閱儲存結果。');
-      }finally{saving=false}
+        sync('已同步','ok','Firebase 已確認儲存成功');
+      }catch(e){if(g===generation)sync('儲存未成功','error',e.message);throw e;}finally{saving=false}
     });
     active=true; main.hidden=false; main.inert=false;
-    el('authNotice').hidden=true; el('cloud').textContent=snap.exists()?'Firebase 已連線':'Firebase 已連線｜初始資料尚未寫入';
+    // Fit after the authenticated table becomes measurable, not while hidden.
+    el('fit').click();
+    el('authNotice').hidden=true; el('headerActions').hidden=false; if(snap.exists())sync('已同步','ok','Firebase 已連線並載入雲端資料');else sync('初始資料未儲存','pending','Firebase 已連線｜初始資料尚未寫入');
     el('login').hidden=true; el('logout').hidden=false;
   }catch(e){if(g===generation)gate('雲端資料讀取失敗：'+e.message+'（請重新整理）',{logout:true})}
 }

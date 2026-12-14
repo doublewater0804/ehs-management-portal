@@ -1,5 +1,6 @@
-// Preserve existing registrations. Only the office-seating module is updated for R0.3.
+// Preserve existing registrations; add plant turnaround R0.1.
 const registrations = [
+  {id: "plant-turnaround-management-r01", title: "生產廠定檢（工檢）工安業務管理系統", description: "年度定檢工安業務執行總表、預計及實際日期管制、定檢時程及年度備註。", href: "plant-turnaround-management/index.html?v=r01", category: "general", order: 57, visible: true, favorite: false},
   {id: 'office-seating', title: '安衛處辦公座位及人員管理系統', description: '各駐區辦公位置圖、固定座位編號、分機及人員異動管理。', href: 'office-seating/index.html?v=r03', category: 'general', order: 56, visible: true, favorite: false},
   {id: "morning-meeting-r01", title: "晨會宣導事項管理系統", description: "快速 MEMO、待宣導提醒、晨會模式、重複宣導及歷史紀錄。", href: "morning-meeting/index.html?v=r01", category: "general", order: 53, visible: true, favorite: false},
   {id: "env-permit-r01", title: "環保許可證照申請進度管制系統", description: "PDF 月報匯入、證照申請進度、補正及期限預警、歷史版本管理。", href: "env-permit/index.html?v=r01", category: "environment", order: 87, visible: true, favorite: false},

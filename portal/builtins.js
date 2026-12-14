@@ -1,6 +1,6 @@
-// R0.3: register new modules in the portal's native data pipeline.
-// Existing cloud entries (including hidden or reclassified entries) take precedence.
+// Preserve existing registrations. Only the office-seating module is updated for R0.3.
 const registrations = [
+  {id: 'office-seating', title: '安衛處辦公座位及人員管理系統', description: '各駐區辦公位置圖、固定座位編號、分機及人員異動管理。', href: 'office-seating/index.html?v=r03', category: 'general', order: 56, visible: true, favorite: false},
   {id: "morning-meeting-r01", title: "晨會宣導事項管理系統", description: "快速 MEMO、待宣導提醒、晨會模式、重複宣導及歷史紀錄。", href: "morning-meeting/index.html?v=r01", category: "general", order: 53, visible: true, favorite: false},
   {id: "env-permit-r01", title: "環保許可證照申請進度管制系統", description: "PDF 月報匯入、證照申請進度、補正及期限預警、歷史版本管理。", href: "env-permit/index.html?v=r01", category: "environment", order: 87, visible: true, favorite: false},
   {id: 'process-idle-r01', title: '製程停車與閒置設施管理系統', description: '每月 Excel 五個工作表上傳、查閱、修正、雲端保存與原始格式匯出。', href: 'process-idle/index.html?v=r01', category: 'safety', order: 125, visible: true, favorite: false},
@@ -47,13 +47,18 @@ const registrations = [
     href: 'supervisor-board/index.html', category: 'general', order: 99999, visible: true, favorite: false
   }
 ];
-
 export function registeredRows(rows) {
   let next=[...rows];
   for (const registration of registrations) {
     const target=new URL(registration.href,'https://doublewater0804.github.io/ehs-management-portal/').pathname;
-    const exists=next.some(r=>r.id===registration.id || new URL(r.href,'https://doublewater0804.github.io/ehs-management-portal/').pathname===target);
+    const match=r=>r.id===registration.id || new URL(r.href,'https://doublewater0804.github.io/ehs-management-portal/').pathname===target;
+    const exists=next.some(match);
     if (!exists)next.push({...registration});
+    else if(registration.id==='office-seating'){
+      // Only this explicitly requested entry is made visible and updated; retain ID, favorite and order.
+      const first=next.find(match);
+      next=next.filter(r=>!match(r)||r===first).map(r=>r===first?{...r,title:registration.title,href:registration.href,category:'general',visible:true}:r);
+    }
   }
   return next;
 }

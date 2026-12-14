@@ -3,3 +3,20 @@
 /* R0.2: screen-only role colors; retain R0.1 print styles. */
 @media screen{.plan .seat,.plan .seat:hover{background:var(--role-bg,#fff);color:var(--role-fg,#111827);border:1px var(--role-border,solid) #64748b}.seat .id{color:inherit}.roleBadge{display:inline-block;background:var(--role-bg,#e5e7eb);color:var(--role-fg,#111827);border-radius:4px;padding:4px 8px;font-weight:600}.seat:focus-visible{outline:3px solid #e49624}}
 @media print{#roleFilter{display:none}.roleBadge{background:transparent;color:inherit;padding:0;font-weight:inherit}}
+
+/* R0.3: use local fonts only; preserve original seat coordinates. */
+:root,button,input,select,textarea,svg text{font-family:"Times New Roman","DFKai-SB","標楷體","Kaiti TC","STKaiti","KaiTi",serif}
+header .header-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
+header .home-link{display:inline-block;border:1px solid #9bb5c8;border-radius:5px;padding:7px 10px;white-space:nowrap}
+header .home-link:hover{background:#ffffff18}
+.seat{font-size:calc(13px * var(--seat-font-scale,1));gap:1px;padding:3px;line-height:1.08}
+.seat>*{display:block;max-width:100%;flex:none;overflow-wrap:anywhere;text-align:center}
+.seat .id{font-size:calc(12px * var(--seat-font-scale,1));white-space:nowrap}
+.seat .role,.seat .ext,.seat .mobile{font-size:calc(13px * var(--seat-font-scale,1))}
+.seat strong{font-size:calc(17px * var(--seat-font-scale,1));font-weight:700}
+.seat .mobile{white-space:nowrap;font-variant-numeric:lining-nums}
+.settings-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px;padding-bottom:10px;border-bottom:1px solid #dbe3ea}
+.settings-tabs button.active{background:#215a7b;color:#fff;border-color:#215a7b}
+.role-color-editor{display:inline-flex;gap:8px;align-items:center;white-space:nowrap}.role-color-editor input[type=color]{width:42px;height:34px;padding:2px;cursor:pointer}.role-color-editor code{font:inherit}
+@media(max-width:600px){header .header-actions{justify-content:flex-start;margin-left:0;width:100%}.seat strong{font-size:calc(17px * var(--seat-font-scale,1))}}
+@media print{.plan button.seat{display:flex!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}.plan .seat .mobile{display:block!important}.settings-tabs{display:none!important}}

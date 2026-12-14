@@ -1,0 +1,15 @@
+import {initializeApp,getApps} from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js';
+import {getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js';
+import {getFirestore,doc,getDocFromServer,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js';
+// Reuse the live EHS portal configuration; fallback is the verified public Web config.
+let config;try{config=await import('../portal/config.js')}catch{config={firebaseConfig:{apiKey:'AIzaSyBGgf0A5MFOqPxQvlX8tACski48bMYI_DU',authDomain:'esh-v85.firebaseapp.com',projectId:'esh-v85',storageBucket:'esh-v85.firebasestorage.app',messagingSenderId:'1021350670476',appId:'1:1021350670476:web:afd5bc96ff28c910f48ba9'},ADMIN_EMAIL:'doublewater0804@gmail.com'}}
+if(config.firebaseConfig.projectId!=='esh-v85')throw Error('Firebase 專案不符，停止連線');
+const app=getApps().find(a=>a.name==='ehs-portal')||initializeApp(config.firebaseConfig,'ehs-portal');
+const auth=getAuth(app),db=getFirestore(app),ref=doc(db,'ehs_office_seating_r0','state');
+export const observe=fn=>onAuthStateChanged(auth,fn);export const login=()=>signInWithPopup(auth,new GoogleAuthProvider());export const logout=()=>signOut(auth);
+export const authorized=u=>!!u&&u.email===config.ADMIN_EMAIL&&u.emailVerified;
+function guard(){if(!authorized(auth.currentUser))throw Error('未授權帳號');}
+export async function load(){guard();const s=await getDocFromServer(ref);return s.exists()?s.data():null}
+export async function save(data,version,action){guard();return runTransaction(db,async tx=>{const s=await tx.get(ref),old=s.exists()?s.data():null;if((old?.version||0)!==version)throw Error('資料已被其他視窗修改，請重新整理再操作');const next={...data,version:version+1};if(new TextEncoder().encode(JSON.stringify(next)).length>850000)throw Error('資料接近 Firestore 單文件上限，請先匯出歷史並升級分區儲存');const log=doc(db,'ehs_office_seating_r0','state','revisions',String(version+1));tx.set(log,{previous:old||null,action,at:serverTimestamp(),by:auth.currentUser.uid});tx.set(ref,next);return next})}
+export async function registerPortal(){guard();const ref=doc(db,'ehs_portal','catalog');let defaults=null;const s=await getDocFromServer(ref);if(!s.exists()){const r=await fetch('../portal/defaults.json');if(!r.ok)throw Error('入口預設清單不可讀取，停止註冊');defaults=await r.json()}
+return runTransaction(db,async tx=>{const s=await tx.get(ref),d=s.exists()?s.data():null,rows=d?.modules||defaults;if(!Array.isArray(rows))throw Error('入口清單格式不符');if(rows.some(r=>r.id==='office-seating'||new URL(r.href,location.origin+'/ehs-management-portal/').pathname.endsWith('/office-seating/index.html')))return '入口已存在，未修改';const module={id:'office-seating',title:'安衛處辦公座位及人員管理系統',category:'general',href:'office-seating/index.html?v=r01',description:'各駐區辦公配置圖、固定座位編號、分機與人員異動管理。',order:100,visible:true,favorite:false};tx.set(ref,{...(d||{}),modules:[...rows,module],version:(d?.version||0)+1,updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid});return '已新增入口，其他項目保留'})}

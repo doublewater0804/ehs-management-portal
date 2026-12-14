@@ -4,3 +4,6 @@
 
 /* R0.2.1 */
 #meetingMetrics{margin:15px 0}.meetingList{display:grid;gap:6px;margin-bottom:12px;max-height:250px;overflow:auto}.meetingPick{display:flex;justify-content:space-between;text-align:left;gap:10px;align-items:center}.meetingPick.selected{border-color:var(--teal);background:#edf7f8}.meetingPick small{color:#64748b;white-space:nowrap}.sessionInfo{background:#eef6f8;border:1px solid #c3dfe5;padding:10px 14px;border-radius:8px;margin:0 0 12px}.metric small{font-size:12px;color:#64748b}
+
+/* R0.2.2 */
+#metrics{grid-template-columns:repeat(3,minmax(0,1fr))}#meetingMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}#memoLegacy,#feedbackLegacy{grid-column:1/-1;color:#92400e;background:#fff7ed;padding:8px;border-radius:6px}#detailBody pre{white-space:pre-wrap;overflow-wrap:anywhere}@media(max-width:650px){#metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}

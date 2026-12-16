@@ -2,6 +2,8 @@ import {startAuth,login,logout,loadAll,saveSupervisor,saveRecord,deleteRecord,sa
 import {normalizeSupervisor,normalizeRecord,normalizeStatus,normalizeStatusList,sortStatusOptions,initialStatuses,initialSources,normalizeSource,normalizeSourceList,sortSourceOptions,sourceUsed,ownId} from './schema.js';
 import {downloadExcel,previewImport} from './excel.js';
 const $=id=>document.getElementById(id);
+const EMBEDDED=new URLSearchParams(location.search).get('embedded')==='1';
+let basicSubTab='supervisors';
 const H=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=()=>new Date().toLocaleDateString('sv-SE');
 const state={tab:'records',supervisors:[],records:[],history:[],statusSettings:{items:initialStatuses(),version:0},sourceSettings:{items:initialSources(),version:0},busy:false,pending:null,editing:null,editingKind:'record',deleting:null};
@@ -10,9 +12,13 @@ function fail(e){console.error(e);alertMsg(e?.message||String(e),true);}
 function buttonBusy(busy){state.busy=busy;document.querySelectorAll('button').forEach(b=>{if(b.dataset.tab)return;if(!b.classList.contains('outline')||b.id==='refresh-btn')b.disabled=busy;});}
 function isLoggedIn(){return isAdmin();}
 function authScreen(u){
-  const good=isLoggedIn();$('workspace').hidden=!good;$('login-panel').hidden=good;
+  const good=isLoggedIn();document.body.classList.toggle('offline',!navigator.onLine);$('workspace').hidden=!good;
+  $('login-panel').hidden=EMBEDDED||good;
+  $('embedded-access').hidden=!EMBEDDED||good;
+  if(EMBEDDED&&!good)$('embedded-access').textContent=u?'目前登入帳號未符合主管交辦布告欄的原管理員權限，請改用指定管理員帳號。':'請先於安衛環工作管理 Dashboard 完成 Google 登入。主管交辦布告欄仍僅限原指定管理員帳號存取。';
   $('account-label').textContent=good?(isDemo()?'DEMO 本機示範':u?.email||'已登入'):(u?.email?'目前帳號未獲授權':'未登入');
-  $('logout-denied').hidden=!u;
+  $('account-label').hidden=EMBEDDED;
+  $('logout-denied').hidden=!u||EMBEDDED;
   $('login-error').textContent=u&&!good?'目前登入帳號不符合單一管理員權限，或電子郵件尚未驗證。請登出並改用原管理員帳號。':'';
   $('demo-warning').hidden=!isDemo();
 }
@@ -22,10 +28,11 @@ async function refresh(){
     const data=await loadAll();Object.assign(state,data);render();
   }catch(e){fail(e);}
 }
-function showTab(tab){state.tab=tab;['records','supervisors','statuses','sources','import'].forEach(x=>{
-  $(x+'-view').hidden=x!==tab;
-  const b=document.querySelector(`[data-tab="${x}"]`);b.classList.toggle('selected',x===tab);b.setAttribute('aria-selected',String(x===tab));
-});if(tab==='records')renderRecords();if(tab==='supervisors')renderSupervisors();if(tab==='statuses')renderStatuses();if(tab==='sources')renderSources();}
+function showTab(tab){state.tab=tab;const basic=tab==='basic';$('records-view').hidden=basic;$('basic-subtabs').hidden=!basic;
+  document.querySelector('[data-tab="records"]').classList.toggle('selected',!basic);document.querySelector('[data-tab="records"]').setAttribute('aria-selected',String(!basic));
+  document.querySelector('[data-tab="basic"]').classList.toggle('selected',basic);document.querySelector('[data-tab="basic"]').setAttribute('aria-selected',String(basic));
+  if(basic)showBasicSubTab(basicSubTab);else{['supervisors','statuses','sources','import'].forEach(x=>$(x+'-view').hidden=true);renderRecords();}}
+function showBasicSubTab(tab){basicSubTab=tab;for(const x of ['supervisors','statuses','sources','import']){$(x+'-view').hidden=x!==tab;document.querySelector(`[data-basic-tab="${x}"]`).classList.toggle('selected',x===tab);}if(tab==='supervisors')renderSupervisors();if(tab==='statuses')renderStatuses();if(tab==='sources')renderSources();}
 function render(){
   $('record-total').textContent=`${state.records.filter(r=>!r.archived).length} 筆`;
   renderFilters();showTab(state.tab);
@@ -57,8 +64,8 @@ function renderStatusRadios(old){
 }
 function statusLabel(status){
   if(!status)return '<span class="status-pill muted">未設定</span>';
-  const found=statuses().find(s=>s.name===status);
-  return `<span class="status-pill${found?.active===false?' inactive-status':!found?' old-status':''}">${H(status)}</span>${!found?'<small class="legacy-label">舊狀態</small>':''}`;
+  const found=statuses().find(s=>s.name===status);const semantic=({'持續有效':'status-effective','持續進行':'status-effective','完成':'status-effective','已完成':'status-effective','暫停適用':'status-paused','待確認':'status-pending','已撤銷':'status-revoked','已取代':'status-replaced'})[status]||'status-neutral';
+  return `<span class="status-pill ${semantic}${found?.active===false?' inactive-status':!found?' old-status':''}">${H(status)}</span>${!found?'<small class="legacy-label">舊狀態</small>':''}`;
 }
 function renderFilters(){
   const supervisor=$('filter-supervisor'),year=$('filter-year'),priorS=supervisor.value,priorY=year.value;
@@ -91,23 +98,8 @@ function renderRecords(){
   const records=filteredRecords();$('result-count').textContent=`目前篩選 ${records.length} 筆`;
   const grouped=new Map(),ordered=sortedSupervisors().map(s=>s.id);
   for(const r of records){if(!grouped.has(r.supervisorId))grouped.set(r.supervisorId,[]);grouped.get(r.supervisorId).push(r);}
-  const keys=[...grouped.keys()].sort((a,b)=>{
-    const aa=ordered.indexOf(a),bb=ordered.indexOf(b);return (aa<0?999999:aa)-(bb<0?999999:bb);
-  });
-  $('records-list').innerHTML=keys.length?keys.map(id=>{
-    const supervisor=state.supervisors.find(s=>s.id===id),items=grouped.get(id).sort(sortByDate);
-    const name=supervisor?supervisorDisplay(supervisor):supervisorName(id,items[0]);
-    return `<section class="supervisor-group"><h3>${H(name)} <small>${items.length} 筆${supervisor?.active===false?' · 主管已停用':''}</small></h3>
-      <div class="table-wrap record-table-wrap"><table class="records-table"><thead><tr>
-        <th>指示日期</th><th>指示標題</th><th>依據來源</th><th>狀態</th><th>最後修改</th><th>操作</th>
-      </tr></thead><tbody>${items.map(r=>`<tr class="${r.archived?'archived-row':''}">
-        <td class="record-date">${H(r.date)}${r.archived?'<div><span class="status-pill muted">已封存</span></div>':''}</td>
-        <td><button type="button" class="title-link" data-action="detail" data-id="${H(r.id)}">${H(recordTitle(r))}</button>${!r.title?'<small class="legacy-label">舊紀錄 · 尚未設定標題</small>':''}</td>
-        <td class="record-source-brief">${H(sourceLabel(r).length>70?sourceLabel(r).slice(0,70)+'…':sourceLabel(r))}</td><td>${statusLabel(r.status)}</td>
-        <td class="updated-cell">${H((r.updatedAt||'').slice(0,10)||'—')}<small>第 ${H(r.version||1)} 版</small></td>
-        <td class="table-actions"><button type="button" class="outline tiny" data-action="detail" data-id="${H(r.id)}">查看</button><button type="button" class="outline tiny" data-action="edit-record" data-id="${H(r.id)}">修改</button><button type="button" class="outline tiny" data-action="history" data-id="${H(r.id)}">歷程</button><button type="button" class="outline tiny" data-action="archive" data-id="${H(r.id)}">${r.archived?'恢復':'封存'}</button><button type="button" class="outline tiny danger" data-action="delete-record" data-id="${H(r.id)}">刪除</button></td>
-      </tr>`).join('')}</tbody></table></div></section>`;
-  }).join(''):'<p class="empty">目前沒有符合條件的主管指示紀錄。</p>';
+  const keys=[...grouped.keys()].sort((a,b)=>{const aa=ordered.indexOf(a),bb=ordered.indexOf(b);return (aa<0?999999:aa)-(bb<0?999999:bb);});
+  $('records-list').innerHTML=keys.length?keys.map(id=>{const supervisor=state.supervisors.find(s=>s.id===id),items=grouped.get(id).sort(sortByDate),name=supervisor?supervisorDisplay(supervisor):supervisorName(id,items[0]);return `<section class="supervisor-group"><h3>${H(name)} <small>${items.length} 筆${supervisor?.active===false?' · 主管已停用':''}</small></h3><div class="table-wrap record-table-wrap"><table class="records-table compact-records-table"><thead><tr><th>指示日期</th><th>指示標題</th><th>狀態</th></tr></thead><tbody>${items.map(r=>`<tr class="${r.archived?'archived-row':''}"><td class="record-date">${H(r.date)}${r.archived?'<div><span class="status-pill muted">已封存</span></div>':''}</td><td><button type="button" class="title-link" data-action="detail" data-id="${H(r.id)}">${H(recordTitle(r))}</button>${!r.title?'<small class="legacy-label">舊紀錄 · 尚未設定標題</small>':''}</td><td>${statusLabel(r.status)}</td></tr>`).join('')}</tbody></table></div></section>`;}).join(''):'<p class="empty">目前沒有符合條件的主管指示紀錄。</p>';
 }
 
 function renderSupervisors(){
@@ -134,7 +126,7 @@ function renderSources(){
 }
 async function writeSources(next){
   const saved=await saveSourceSettings(next,state.sourceSettings?.version||0);
-  state.sourceSettings=saved;renderSources();renderRecords();
+  state.sourceSettings=saved;await refresh();renderSources();renderRecords();
 }
 async function toggleSource(id){
   const item=sources().find(x=>x.id===id);if(!item)return;
@@ -168,18 +160,13 @@ function updateSourceControls(){
   const holder=field.querySelector('#source-other-field');if(holder){holder.hidden=!enabled||!chosen;const input=holder.querySelector('input');input.disabled=!enabled||!chosen;}
 }
 function detailRecord(id){
-  const r=state.records.find(x=>x.id===id);if(!r)return;
-  state.detailId=id;$('detail-title').textContent=r.title||recordTitle(r);
-  $('detail-content').innerHTML=`<dl class="detail-grid"><dt>交辦主管</dt><dd>${H(supervisorName(r.supervisorId,r))}</dd>
-    <dt>指示日期</dt><dd>${H(r.date)}</dd><dt>指示標題</dt><dd>${H(r.title||'（舊紀錄尚未設定標題）')}</dd>
-    <dt>主管指示內容</dt><dd class="detail-text">${H(r.content)}</dd><dt>依據來源</dt><dd>${H(sourceLabel(r))}</dd>
-    <dt>備註</dt><dd>${H(r.note||'—')}</dd><dt>狀態</dt><dd>${statusLabel(r.status)}</dd>
-    <dt>最後修改</dt><dd>${H(r.updatedAt||'—')}｜第 ${H(r.version||1)} 版</dd></dl>`;
-  $('detail-dialog').showModal();
+  const r=state.records.find(x=>x.id===id);if(!r)return;state.detailId=id;$('detail-title').textContent=r.title||recordTitle(r);
+  $('detail-content').innerHTML=`<dl class="detail-grid"><dt>交辦主管</dt><dd>${H(supervisorName(r.supervisorId,r))}</dd><dt>指示日期</dt><dd>${H(r.date)}</dd><dt>指示標題</dt><dd>${H(r.title||'（舊紀錄尚未設定標題）')}</dd><dt>主管指示內容</dt><dd class="detail-text">${H(r.content)}</dd><dt>依據來源</dt><dd>${H(sourceLabel(r))}</dd><dt>備註</dt><dd>${H(r.note||'—')}</dd><dt>狀態</dt><dd>${statusLabel(r.status)}</dd><dt>最後修改</dt><dd>${H(r.updatedAt||'—')}｜第 ${H(r.version||1)} 版</dd></dl>`;
+  $('detail-content').hidden=false;$('history-content-panel').hidden=true;$('detail-tab-info').classList.add('selected');$('detail-tab-history').classList.remove('selected');$('detail-archive').hidden=false;$('detail-delete').hidden=false;$('detail-edit').hidden=false;$('detail-archive').textContent=r.archived?'恢復封存':'封存';if(!$('detail-dialog').open)$('detail-dialog').showModal();
 }
 async function writeStatuses(next){
   const saved=await saveStatusSettings(next,state.statusSettings?.version||0);
-  state.statusSettings=saved;renderFilters();renderStatuses();renderRecords();
+  state.statusSettings=saved;await refresh();renderFilters();renderStatuses();renderRecords();
 }
 async function toggleStatus(id){
   const item=statuses().find(s=>s.id===id);if(!item)return;
@@ -324,14 +311,10 @@ async function confirmDeleteRecord(){
 }
 const diffNames={title:'指示標題',sourceSelections:'來源選項',sourceOther:'其他來源',date:'指示日期',supervisorId:'主管ID',content:'指示內容',source:'依據來源',note:'備註',status:'狀態',archived:'封存'};
 function historyDetails(id){
-  const r=state.records.find(x=>x.id===id);if(!r)return;
-  const hs=state.history.filter(x=>x.recordId===id).sort((a,b)=>b.version-a.version);
-  $('history-title').textContent=`修改歷程｜${r.supervisorSnapshot?.name||''}｜${r.date}`;
-  $('history-content').innerHTML=hs.length?hs.map(item=>{
-    const before=item.before,after=item.after||{},changes=Object.entries(diffNames).filter(([key])=>!before||JSON.stringify(before[key]??'')!==JSON.stringify(after[key]??''));
-    return `<section class="history-item"><h3>第 ${H(item.version)} 版 <small>${H(item.action||'manual')}｜${H(item.changedAt||'')}｜${H(item.actor||'')}</small></h3>${changes.map(([key,label])=>`<div class="hist-field"><b>${label}</b>${before?`<div><span>修改前</span><pre>${H(typeof before[key]==='boolean'?(before[key]?'是':'否'):typeof before[key]==='object'?JSON.stringify(before[key]):before[key]??'')}</pre></div>`:''}<div><span>${before?'修改後':'建立內容'}</span><pre>${H(typeof after[key]==='boolean'?(after[key]?'是':'否'):typeof after[key]==='object'?JSON.stringify(after[key]):after[key]??'')}</pre></div></div>`).join('')}${!changes.length?'<p>內容未變更</p>':''}</section>`;
-  }).join(''):'<p>查無修改歷程（請檢查資料是否完整）。</p>';
-  $('history-dialog').showModal();
+  const r=state.records.find(x=>x.id===id);if(!r)return;state.detailId=id;const hs=state.history.filter(x=>x.recordId===id).sort((a,b)=>b.version-a.version);
+  $('detail-title').textContent=`修改歷程｜${r.supervisorSnapshot?.name||''}｜${r.date}`;
+  $('history-content-panel').innerHTML=hs.length?hs.map(item=>{const before=item.before,after=item.after||{},changes=Object.entries(diffNames).filter(([key])=>!before||JSON.stringify(before[key]??'')!==JSON.stringify(after[key]??''));return `<section class="history-item"><h3>第 ${H(item.version)} 版 <small>${H(item.action||'manual')}｜${H(item.changedAt||'')}｜${H(item.actor||'')}</small></h3>${changes.map(([key,label])=>`<div class="hist-field"><b>${label}</b>${before?`<div><span>修改前</span><pre>${H(typeof before[key]==='boolean'?(before[key]?'是':'否'):typeof before[key]==='object'?JSON.stringify(before[key]):before[key]??'')}</pre></div>`:''}<div><span>${before?'修改後':'建立內容'}</span><pre>${H(typeof after[key]==='boolean'?(after[key]?'是':'否'):typeof after[key]==='object'?JSON.stringify(after[key]):after[key]??'')}</pre></div></div>`).join('')}${!changes.length?'<p>內容未變更</p>':''}</section>`;}).join(''):'<p>查無修改歷程（請檢查資料是否完整）。</p>';
+  $('detail-content').hidden=true;$('history-content-panel').hidden=false;$('detail-tab-info').classList.remove('selected');$('detail-tab-history').classList.add('selected');$('detail-archive').hidden=true;$('detail-delete').hidden=true;$('detail-edit').hidden=true;if(!$('detail-dialog').open)$('detail-dialog').showModal();
 }
 function printRecords(mode){
   const ordered=sortedSupervisors().map(s=>s.id);
@@ -378,16 +361,18 @@ async function applyImport(){
 $('login-btn').onclick=()=>login().catch(fail);$('logout-denied').onclick=()=>logout().catch(fail);$('logout-btn').onclick=()=>logout().catch(fail);
 $('refresh-btn').onclick=refresh;$('add-record').onclick=()=>openEdit('record');$('add-supervisor').onclick=()=>openEdit('supervisor');$('add-status').onclick=()=>openEdit('status');$('add-source').onclick=()=>openEdit('source');
 $('cancel-edit').onclick=()=>$('edit-dialog').close();$('edit-form').addEventListener('submit',submitEdit);
-$('close-history').onclick=()=>$('history-dialog').close();
 $('detail-close').onclick=()=>$('detail-dialog').close();
 $('detail-edit').onclick=()=>{const id=state.detailId;$('detail-dialog').close();openEdit('record',id);};
-$('detail-history').onclick=()=>{const id=state.detailId;$('detail-dialog').close();historyDetails(id);};
 $('edit-fields').addEventListener('change',e=>{if(e.target.id==='source-replace'||e.target.name==='sourceSelection')updateSourceControls();});
 $('cancel-delete').onclick=()=>$('delete-dialog').close();
 $('confirm-delete').onclick=confirmDeleteRecord;
 $('delete-dialog').addEventListener('close',()=>{state.deleting=null;});
 $('delete-dialog').addEventListener('cancel',e=>{if(state.busy)e.preventDefault();});
 for(const button of document.querySelectorAll('[data-tab]'))button.onclick=()=>showTab(button.dataset.tab);
+for(const button of document.querySelectorAll('[data-basic-tab]'))button.onclick=()=>showBasicSubTab(button.dataset.basicTab);
+$('detail-tab-info').onclick=()=>detailRecord(state.detailId);$('detail-tab-history').onclick=()=>historyDetails(state.detailId);
+$('detail-archive').onclick=()=>{const r=state.records.find(x=>x.id===state.detailId);if(r){$('detail-dialog').close();archiveRecord(r.id);}};
+$('detail-delete').onclick=()=>{const r=state.records.find(x=>x.id===state.detailId);if(r){$('detail-dialog').close();requestDeleteRecord(r.id);}};
 for(const name of ['filter-supervisor','filter-year','filter-from','filter-to','filter-status','filter-keyword','filter-archived','sort-date'])
   $(name).addEventListener(name.startsWith('filter-')&&(name==='filter-keyword'||name==='filter-status')?'input':'change',renderRecords);
 $('records-list').addEventListener('click',e=>{
@@ -420,3 +405,6 @@ $('export-xlsx').onclick=async()=>{try{await downloadExcel(state);}catch(e){fail
 $('import-file').onchange=e=>chooseImportFile(e.target.files[0]);$('apply-import').onclick=applyImport;
 $('notice').hidden=true;
 startAuth(async u=>{authScreen(u);if(isLoggedIn()){await refresh();}else {Object.assign(state,{supervisors:[],records:[],history:[]});}}).catch(e=>{$('login-panel').hidden=false;$('account-label').textContent='連線失敗';$('login-error').textContent=`Firebase 初始化失敗：${e.message}`;fail(e);});
+
+window.addEventListener('offline',()=>{document.body.classList.add('offline');alertMsg('目前離線，主管交辦布告欄僅提供快取唯讀。');});
+window.addEventListener('online',()=>{document.body.classList.remove('offline');if(isLoggedIn())refresh();});

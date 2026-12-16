@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>環保大小事及例行工作 Dashboard｜Firebase版 V1.4.3</title>
+  <title>安衛環工作管理 Dashboard｜Firebase版 V1.5</title>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script type="module">
@@ -55,7 +55,8 @@
       onAuth: (cb) => onAuthStateChanged(auth, cb),
       listenState: (cb, errCb) => onSnapshot(
         stateRef,
-        (snap) => cb(snap.exists() ? snap.data() : null),
+        { includeMetadataChanges: true },
+        (snap) => cb(snap.exists() ? snap.data() : null, snap.metadata),
         errCb
       ),
         listenEvents: (cb, errCb) => onSnapshot(eventsRef, {includeMetadataChanges:true}, (snap) => cb(snap.docs.map(d=>({...d.data(),id:d.id})), snap.metadata), errCb),
@@ -296,60 +297,118 @@
       #page-events #eventAspect,#page-events #eventSite{max-width:100%;flex:1 1 125px}
       #page-events .event-toolbar .spacer{flex:1 1 0}
     }
+
+    /* V1.5 enterprise refresh: unified layout and responsive navigation */
+    :root{--bg:#f1f4f6;--panel:#fff;--text:#243447;--muted:#687989;--line:#dce3e8;--blue:#168c87;--blue2:#e4f2f0;--green:#638a72;--amber:#d9a441;--purple:#667a91;--red:#c84d4d;--gray:#87939e;--shadow:0 7px 22px rgba(32,54,77,.07);--r:16px;--navy:#20364d;}
+    body{background:var(--bg);color:var(--text)}
+    .layout{grid-template-columns:244px minmax(0,1fr);min-height:100vh}
+    aside#mainSidebar{background:var(--navy);color:#fff;border-right:0;padding:22px 14px;position:sticky;top:0;height:100vh;overflow:auto;display:flex;flex-direction:column;z-index:40}
+    .brand{padding:4px 8px 18px;border-bottom:1px solid rgba(255,255,255,.14);margin-bottom:16px}
+    .brand .logo{background:linear-gradient(145deg,#168c87,#638a72);font-size:22px;font-weight:900}
+    .brand h1{font-size:18px;line-height:1.35;color:#fff}.brand p{color:#b9c7d2}
+    .nav-group{color:#aebdca;margin:16px 12px 7px;font-size:11px;letter-spacing:.08em}
+    .nav button{color:#d9e2e9;border-radius:10px;padding:12px 13px;margin-bottom:4px;font-weight:750;transition:.16s}
+    .nav button:hover{background:rgba(255,255,255,.1);color:#fff}
+    .nav button.active{background:#31566a;color:#fff;box-shadow:inset 3px 0 #8ed0bf}
+    .help{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.15);color:#c5d1da;border-radius:12px}
+    main{padding:24px 28px 40px;min-width:0;max-width:100%}
+    .top{align-items:center;gap:14px;margin-bottom:18px}
+    .top h2{font-size:25px;color:var(--navy);margin-bottom:5px;letter-spacing:.01em}
+    .top p{font-size:13px;color:var(--muted)}
+    .actions{align-items:center}
+    .btn{border-radius:10px;box-shadow:none;border-color:#d6e0e5;color:#34495a;background:#fff;font-weight:750;transition:background .15s,border-color .15s,transform .15s}
+    .btn:hover{transform:translateY(-1px);border-color:#a9c8c3}
+    .btn.primary{background:#168c87;border-color:#168c87;color:#fff}
+    .btn.green{background:#e8f1eb;color:#426c50;border-color:#c8ddcf}
+    .btn.red{background:#fff0ef;color:#ad4545;border-color:#efceca}
+    .card,.kpi{box-shadow:0 5px 18px rgba(32,54,77,.045);border-color:#e0e6ea}
+    .panel{padding:18px}
+    .kpi{border-radius:14px;padding:15px 17px}
+    .kpi .num{color:var(--navy)}
+    .status-done{background:#e8f1eb;color:#426c50}.status-doing{background:#e5f2f1;color:#16766f}.status-due{background:#fff4df;color:#9a6a16}.status-over{background:#fff0ef;color:#b13e3e}.status-not{background:#edf1f4;color:#536473}.status-pause{background:#f0edf6;color:#6c5d86}
+    .section-title-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+    .section-title-row h3{margin:0 0 3px}.subtle-note{margin:4px 0 12px;color:var(--muted);font-size:13px;line-height:1.65;font-weight:550}
+    .count-pill{display:inline-flex;align-items:center;justify-content:center;min-width:28px;padding:4px 9px;border-radius:999px;background:#edf2f4;color:#506575;font-size:12px;font-weight:800}
+    .month-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px}
+    .month-kpi{background:#fff;border:1px solid var(--line);border-radius:14px;padding:15px 18px;box-shadow:0 5px 18px rgba(32,54,77,.04)}
+    .month-kpi .label{font-size:12px;color:var(--muted);font-weight:750}.month-kpi .value{font-size:27px;font-weight:900;color:var(--navy);margin-top:5px}
+    .month-kpi.total{border-top:3px solid #20364d}.month-kpi.pending{border-top:3px solid #d9a441}.month-kpi.done{border-top:3px solid #638a72}
+    .month-work-card{margin-bottom:13px}.month-work-table{min-width:0}.month-work-table th{background:#f3f6f7}.month-work-table td{white-space:normal;vertical-align:middle}.month-work-table th:nth-child(1){width:48%}.month-work-table th:nth-child(2){width:16%}.month-work-table th:nth-child(3){width:16%}.month-work-table th:nth-child(4){width:20%}
+    .task-title-link{border:0;background:none;color:#263f53;text-align:left;padding:0;font-weight:800;white-space:normal;line-height:1.5}.task-title-link:hover{color:#168c87;text-decoration:underline}
+    .task-owner-meta{display:block;color:var(--muted);font-size:11px;font-weight:550;margin-top:3px}
+    .overdue-text{color:#b13e3e;font-weight:850}.due-text{color:#9a6a16;font-weight:800}
+    .collapse-heading{width:100%;display:flex;align-items:center;gap:10px;border:0;background:transparent;text-align:left;padding:2px;color:var(--navy);font-size:15px;font-weight:850}.collapse-heading .count-pill{margin-left:auto}.collapse-chevron{font-size:18px;color:var(--muted)}
+    .memo-accordion{padding:0;overflow:hidden}.memo-accordion>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:15px 18px;font-weight:850;color:var(--navy);cursor:pointer}.memo-accordion>summary::-webkit-details-marker{display:none}.memo-accordion[open]>summary{border-bottom:1px solid var(--line)}.memo-summary-hint{font-size:12px;color:var(--muted);font-weight:600}.memo-content{padding:16px 18px}
+    .work-tabs,.system-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.list-tools{grid-template-columns:minmax(190px,1.5fr) repeat(4,minmax(110px,1fr));}
+    .people-filters{grid-template-columns:1fr 1fr auto!important;margin-bottom:14px}
+    .supervisor-frame-card{background:transparent}.supervisor-frame-heading{display:none}.supervisor-frame-card iframe{display:block;width:100%;height:calc(100vh - 155px);min-height:760px;border:0;border-radius:14px;background:#f1f4f6}
+    .drawer-backdrop{position:fixed;inset:0;background:rgba(17,35,50,.34);z-index:100;opacity:0;visibility:hidden;transition:.2s}
+    .drawer-backdrop.show{opacity:1;visibility:visible}
+    .detail-drawer{position:fixed;top:0;right:0;bottom:0;width:min(560px,94vw);height:100dvh;background:#fff;z-index:101;box-shadow:-14px 0 38px rgba(25,45,62,.16);transform:translateX(105%);transition:transform .24s ease;display:flex;flex-direction:column;padding:0;border:0;border-radius:0;overflow:hidden}
+    .detail-drawer.show{transform:translateX(0)}.drawer-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:22px 22px 16px;border-bottom:1px solid var(--line)}.drawer-head h2{font-size:20px;margin:5px 0 0;color:var(--navy);overflow-wrap:anywhere}.drawer-eyebrow{font-size:11px;color:var(--blue);font-weight:850;letter-spacing:.08em}.drawer-body{padding:20px 22px;overflow:auto;flex:1}.drawer-foot{padding:14px 22px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}.drawer-field{margin-bottom:16px}.drawer-field dt{font-size:12px;color:var(--muted);font-weight:800;margin-bottom:5px}.drawer-field dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7;color:#2d4152}.drawer-field .drawer-content-text{background:#f4f7f8;border-radius:10px;padding:12px}
+    .backup-actions{display:flex;gap:9px;flex-wrap:wrap}.system-tabs .tab-active,.work-tabs .tab-active{background:#e4f2f0;color:#14776f;border-color:#a9d1ca}
+    .nav-backdrop{display:none}
+    .mobile-nav{display:none}
+    .cloud-status{box-shadow:none;border-color:#dce4e8}.cloud-banner{border-color:#e8d8b4;background:#fff7e6;color:#815d1e}
+    .table-wrap{border:1px solid #e5eaed}.table-wrap table{min-width:0}
+    @media(max-width:1100px){main{padding:20px}.month-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.list-tools{grid-template-columns:repeat(3,minmax(0,1fr))}}
+    @media(max-width:900px){
+      .layout{display:block}.mobile-nav{display:inline-flex;margin-bottom:10px}.nav-backdrop{display:block;position:fixed;inset:0;background:rgba(17,35,50,.38);z-index:38;opacity:0;visibility:hidden;transition:.2s}.nav-backdrop.show{opacity:1;visibility:visible}
+      aside#mainSidebar{position:fixed;left:0;top:0;bottom:0;width:min(290px,86vw);height:100dvh;transform:translateX(-105%);transition:transform .22s ease;box-shadow:12px 0 30px rgba(0,0,0,.15)}aside#mainSidebar.nav-open{transform:translateX(0)}
+      main{padding:15px 13px 28px}.top{align-items:flex-start;flex-direction:column}.top h2{font-size:21px}.actions{width:100%;gap:6px}.actions .cloud-status{height:36px}.actions .btn{height:36px}.filters{grid-template-columns:repeat(2,minmax(0,1fr))}.month-kpis{gap:7px}.month-kpi{padding:11px}.month-kpi .value{font-size:23px}.month-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.month-card{min-height:145px}.list-tools{grid-template-columns:1fr 1fr}.people-filters{grid-template-columns:1fr!important}.supervisor-frame-card iframe{height:calc(100dvh - 150px);min-height:720px}.detail-drawer{width:100vw}.drawer-head{padding:17px}.drawer-body{padding:16px}.drawer-foot{padding:12px 16px}.month-work-table th:nth-child(1){width:42%}.month-work-table th:nth-child(4){width:25%}
+    }
+    @media(max-width:430px){.month-kpi .label{font-size:11px}.month-kpi .value{font-size:21px}.month-work-table th:nth-child(2),.month-work-table td:nth-child(2){display:none}.month-work-table th:nth-child(1){width:55%}.month-work-table th:nth-child(3){width:22%}.month-work-table th:nth-child(4){width:23%}.month-grid{gap:8px}.month-card{padding:9px}}
   </style>
 </head>
 <body>
 <div class="layout">
-  <aside>
+  <aside id="mainSidebar">
     <div class="brand">
-      <div class="logo">🌿</div>
-      <div><h1>環保大小事<br>及例行工作</h1><p>Firebase版 V1.4.3</p></div>
+      <div class="logo">E</div>
+      <div><h1>安衛環<br>工作管理</h1><p>Dashboard｜V1.5</p></div>
     </div>
     <div class="nav" id="nav">
       <div class="nav-group">日常管理</div>
-      <button class="active" data-page="calendar">📅 年度行事曆</button>
-      <button data-page="month">🗓 本月工作</button>
-      <button data-page="events">▤ 環保大小事</button>
-      <button data-page="tasks">📋 工作清單</button>
+      <button class="active" data-page="month">▦ 本月工作重點</button>
+      <button data-page="calendar">▦ 年度行事曆</button>
+      <button data-page="events">▤ 安衛環大小事</button>
+      <button data-page="supervisor">▣ 主管交辦布告欄</button>
+      <button data-page="work">☷ 工作管理</button>
+      <button data-page="progress">▥ 工作進度分析</button>
       <div class="nav-group">系統管理</div>
-      <button data-page="progress">📊 工作進度分析</button>
-      <button data-page="routine">⚙ 例行工作設定</button>
-      <button data-page="import">↗ 匯入與匯出</button>
-      <button data-page="settings">🛠 基本資料管理</button>
+      <button data-page="settings">⚙ 系統管理</button>
     </div>
-    <div class="help">
-      <b>快速說明</b><br>
-      可由 Excel 匯入或人工新增工作；Firebase 版會在 Google 登入後同步到 Firestore，仍建議定期匯出 JSON 備份。
-    </div>
+    <div class="help"><b>管理原則</b><br>以本月工作為日常入口；各業務資料獨立保存，統一操作介面及雲端同步狀態。</div>
   </aside>
+  <div class="nav-backdrop" id="navBackdrop" onclick="toggleMobileNav()"></div>
 
   <main>
     <div class="top">
       <div>
         <button class="btn mobile-nav" onclick="toggleMobileNav()" aria-label="開啟選單">☰ 功能選單</button>
-        <h2>環保大小事及例行工作 Dashboard</h2>
-        <p>歷史事件紀錄、例行工作進度與年度管理</p>
+        <h2 id="pageHeading">本月工作重點</h2>
+        <p id="pageSubheading">掌握本月應辦事項、期限及執行狀態</p>
       </div>
       <div class="actions">
         <span class="cloud-status" id="cloudStatus"><i class="cloud-dot warn" id="cloudDot"></i><span id="cloudText">Firebase 未登入</span></span>
         <button class="btn primary" id="signInBtn" onclick="cloudSignIn()">Google 登入</button>
         <button class="btn" id="signOutBtn" onclick="cloudSignOut()" style="display:none">登出</button>
-        <button class="btn" id="topImport" onclick="excelInput.click()">⬇ 匯入 Excel</button>
+        <button class="btn" id="topImport" onclick="excelInput.click()" hidden>⬇ 匯入 Excel</button>
         <button class="btn primary" id="topTask" onclick="openTaskModal()">＋ 新增工作</button>
         <button class="btn primary" id="topEvent" onclick="openEvent()">＋ 新增紀錄</button>
-        <button class="btn green" onclick="exportJson()">匯出備份</button>
-        <button class="btn" onclick="jsonInput.click()">匯入備份</button>
-        <button class="btn" onclick="pushLocalToCloud()">本機→雲端</button>
+        <button class="btn green" id="topExportJson" onclick="exportJson()" hidden>匯出備份</button>
+        <button class="btn" id="topImportJson" onclick="jsonInput.click()" hidden>匯入備份</button>
+        <button class="btn" id="topPushCloud" onclick="pushLocalToCloud()" hidden>本機→雲端</button>
         <input id="excelInput" type="file" accept=".xlsx,.xls" hidden onchange="importExcel(event)">
         <input id="jsonInput" type="file" accept=".json,application/json" hidden onchange="importJson(event)">
       </div>
     </div>
 
     <div class="cloud-banner show" id="cloudBanner">
-      請先使用 Google 登入。登入成功後，資料會讀取 Firebase Firestore；可用「本機→雲端」把目前本機資料搬到 Firebase。
+      請先使用 Google 登入。登入後會讀取 Firebase 雲端資料；若雲端尚無工作資料，請至「系統管理→進階管理」檢查資料後再進行寫入。
     </div>
 
-    <div class="card panel" id="routineFilters" style="margin-bottom:14px">
+    <div class="card panel" id="routineFilters" style="margin-bottom:14px" hidden>
       <div class="filters">
         <div class="field"><label>年度</label><select id="yearFilter" onchange="saveMemoBeforeRender()"></select></div>
         <div class="field"><label>月份</label><select id="monthFilter" onchange="saveMemoBeforeRender()"></select></div>
@@ -365,16 +424,24 @@
 
 
     <section id="page-events" class="section">
-      <div class="card panel"><div class="calendar-title-row"><h3 style="margin:0">環保大小事</h3><button class="btn primary" onclick="openEvent()">＋ 新增紀錄</button></div><p class="event-notice" id="eventStatus"></p><div class="event-kpis" id="eventKpis"></div>
+      <div class="card panel"><div class="calendar-title-row"><h3 style="margin:0">安衛環大小事</h3></div><p class="event-notice" id="eventStatus"></p><div class="event-kpis" id="eventKpis"></div>
       <input class="event-search" id="eventSearch" placeholder="搜尋標題、內容、公文文號、相關人員、廠處…" oninput="renderEvents()">
-      <div class="event-toolbar"><button class="btn small tab-active" id="eventListBtn" onclick="setEventMode('list')">清單</button><button class="btn small" id="eventTimelineBtn" onclick="setEventMode('timeline')">時間軸</button><select id="eventSort" aria-label="排序方式" onchange="renderEvents()"><option value="desc">最新日期優先</option><option value="asc">最舊日期優先</option><option value="aspect">環保面向排序</option><option value="site">公司／廠處排序</option></select><select id="eventAspect" aria-label="環保面向篩選" title="環保面向篩選" onchange="renderEvents()"></select><select id="eventSite" aria-label="公司／廠處篩選" title="公司／廠處篩選" onchange="renderEvents()"></select><span class="spacer"></span><span id="eventResultCount" class="event-count"></span><button class="btn" onclick="exportEventsExcel()">匯出 Excel</button></div>
+      <div class="event-toolbar"><button class="btn small tab-active" id="eventListBtn" onclick="setEventMode('list')">清單</button><button class="btn small" id="eventTimelineBtn" onclick="setEventMode('timeline')">時間軸</button><select id="eventSort" aria-label="排序方式" onchange="renderEvents()"><option value="desc">最新日期優先</option><option value="asc">最舊日期優先</option><option value="aspect">環保面向排序</option><option value="site">公司／廠處排序</option></select><select id="eventAspect" aria-label="面向篩選" title="面向篩選" onchange="renderEvents()"></select><select id="eventSite" aria-label="公司／廠處篩選" title="公司／廠處篩選" onchange="renderEvents()"></select><span class="spacer"></span><span id="eventResultCount" class="event-count"></span><button class="btn" onclick="exportEventsExcel()">匯出 Excel</button></div>
       <div id="eventResults"></div></div>
     </section>
-    <section id="page-month" class="section">
-      <div class="card panel"><h3>本月工作</h3><div class="table-wrap"><table id="monthPageTable"></table></div></div>
+    <section id="page-month" class="section active">
+      <div class="month-kpis" id="monthKpis"></div>
+      <div class="card panel month-work-card">
+        <div class="section-title-row"><div><h3>待辦及進行中</h3><p class="subtle-note">逾期與即將到期工作優先排列</p></div><span id="monthOpenCount" class="count-pill"></span></div>
+        <div class="table-wrap"><table id="monthPageTable" class="month-work-table"></table></div>
+      </div>
+      <div class="card panel month-work-card completed-card">
+        <button class="collapse-heading" id="monthDoneToggle" type="button" aria-expanded="false" onclick="toggleMonthDone()"><span>已完成工作</span><span id="monthDoneCount" class="count-pill">0</span><span class="collapse-chevron">＋</span></button>
+        <div id="monthDonePanel" hidden><div class="table-wrap"><table id="monthCompletedTable" class="month-work-table"></table></div></div>
+      </div>
     </section>
 
-    <section id="page-calendar" class="section active">
+    <section id="page-calendar" class="section">
       <div class="card panel">
         <div class="calendar-title-row">
           <h3 style="margin:0">年度行事曆</h3>
@@ -387,7 +454,9 @@
         </div>
         <div class="month-grid" id="calendarMonths"></div>
       </div>
-      <div class="card panel memo-card">
+      <details class="card panel memo-card memo-accordion">
+        <summary><span>年度備註</span><span class="memo-summary-hint">展開／收合</span></summary>
+        <div class="memo-content">
         <div class="memo-head">
           <div>
             <h3>年度備註</h3>
@@ -400,8 +469,11 @@
         </div>
         <textarea id="yearMemo" maxlength="3000" oninput="updateYearMemoCount()" placeholder="可在此記錄本年度重點事項、跨月份追蹤、年度會議結論與補充說明"></textarea>
         <div class="memo-count" id="yearMemoCount">0 / 3000</div>
-      </div>
-      <div class="card panel memo-card">
+        </div>
+      </details>
+      <details class="card panel memo-card memo-accordion">
+        <summary><span>月份備註</span><span class="memo-summary-hint">展開／收合</span></summary>
+        <div class="memo-content">
         <div class="memo-head">
           <div>
             <h3>備註</h3>
@@ -414,21 +486,30 @@
         </div>
         <textarea id="monthMemo" maxlength="1000" oninput="updateMemoCount()" placeholder="可在此記錄本月追蹤事項、跨部門提醒、會議結論與補充說明"></textarea>
         <div class="memo-count" id="memoCount">0 / 1000</div>
-      </div>
+        </div>
+      </details>
     </section>
 
-    <section id="page-tasks" class="section">
-      <div class="card panel">
-        <h3>工作清單</h3>
+    <section id="page-work" class="section">
+      <div class="work-tabs" role="tablist" aria-label="工作管理功能">
+        <button class="btn tab-active" id="workAllTab" type="button" onclick="setWorkTab('all')">全部工作查詢</button>
+        <button class="btn" id="workRoutineTab" type="button" onclick="setWorkTab('routine')">例行工作設定</button>
+      </div>
+      <div id="workAllPanel" class="card panel">
+        <div class="section-title-row"><div><h3>全部工作查詢</h3><p class="subtle-note">查詢及管理所有年度工作紀錄</p></div></div>
         <div class="list-tools">
           <input id="searchText" placeholder="搜尋工作名稱、負責人、部門" oninput="renderAll()">
           <select id="listYear" onchange="renderAll()"></select>
           <select id="listMonth" onchange="renderAll()"></select>
           <select id="listCategory" onchange="renderAll()"></select>
           <select id="listStatus" onchange="renderAll()"></select>
-          <button class="btn primary" onclick="openTaskModal()">新增工作</button>
         </div>
         <div class="table-wrap"><table id="allTaskTable"></table></div>
+      </div>
+      <div id="workRoutinePanel" class="card panel" hidden>
+        <h3>例行工作設定</h3>
+        <p class="subtle-note">管理每月、每季、每半年及每年執行的週期性工作。</p>
+        <div class="table-wrap"><table id="routineTable"></table></div>
       </div>
     </section>
 
@@ -439,80 +520,35 @@
       </div>
     </section>
 
-
-    <section id="page-routine" class="section">
-      <div class="card panel">
-        <h3>例行工作設定</h3>
-        <p style="color:var(--muted);font-weight:800">可將工作設定為每季、每半年、每年，並產生指定年度工作。</p>
-        <div class="table-wrap"><table id="routineTable"></table></div>
-      </div>
-    </section>
-
-    <section id="page-import" class="section">
-      <div class="grid2">
-        <div class="card panel">
-          <h3>匯入 Excel</h3>
-          <p style="color:var(--muted);font-weight:800;line-height:1.8">支援目前這種「月份橫向、工作項目縱向」格式。系統會讀取 1月～12月欄位中的非空白內容，並建立工作。</p>
-          <button class="btn primary" onclick="excelInput.click()">選擇 Excel</button>
-        </div>
-        <div class="card panel">
-          <h3>備份與還原</h3>
-          <button class="btn green" onclick="exportJson()">匯出 JSON 備份</button>
-          <button class="btn" onclick="jsonInput.click()">匯入 JSON 備份</button>
-        </div>
-      </div>
-      <br>
-      <div class="card panel">
-        <h3>最近匯入紀錄</h3>
-        <div id="importHistory"></div>
-      </div>
+    <section id="page-supervisor" class="section">
+      <div class="supervisor-frame-card"><div class="supervisor-frame-heading"><div><h3>主管交辦布告欄</h3><p>主管指示獨立管理，保留原有資料、權限及修改歷程。</p></div></div><iframe id="supervisorFrame" title="主管交辦布告欄" src="../supervisor-board/index.html?embedded=1" loading="lazy"></iframe></div>
     </section>
 
     <section id="page-settings" class="section">
-      <div class="card panel" style="margin-bottom:14px"><h3>基本資料管理</h3><div class="master-tabs"><button class="btn tab-active" id="masterAspect" onclick="setMasterTab('aspects')">環保面向</button><button class="btn" id="masterSite" onclick="setMasterTab('sites')">公司／廠處</button><button class="btn" id="masterRoutine" onclick="setMasterTab('routine')">例行工作類別／單位及人員</button></div><div id="eventMaster"><p class="event-notice">停用項目仍保留在歷史紀錄中，可重新啟用。</p><div class="master-add"><input type="text" id="masterName" placeholder="新增名稱"><input type="color" id="masterColor" value="#2563eb"><button class="btn primary" onclick="addMaster()">新增</button></div><div class="table-wrap" id="masterTable"></div></div></div>
-      <div id="routineMaster" hidden><div class="grid2">
-        <div class="card panel">
-          <h3>類別設定</h3>
-          <div class="setting-toolbar">
-            <input id="newCategory" placeholder="新增類別，例如：廢棄物">
-            <input id="newCategoryColor" class="color-input" type="color" value="#2563eb" title="選擇類別顏色">
-            <button class="btn primary" onclick="addCategory()">新增</button>
-          </div>
-          <div class="table-wrap"><table id="categoryTable" class="category-table"></table></div>
-        </div>
-        <div class="card panel">
-          <h3>單位管理</h3>
-          <div style="display:flex;gap:8px;margin-bottom:12px">
-            <input id="newDept" placeholder="新增單位">
-            <button class="btn primary" onclick="addDept()">新增</button>
-          </div>
-          <div class="table-wrap"><table id="deptTable"></table></div>
-        </div>
+      <div class="system-tabs" role="tablist" aria-label="系統管理功能">
+        <button class="btn tab-active" type="button" data-system-tab="basic" onclick="setSystemTab('basic')">基本資料</button>
+        <button class="btn" type="button" data-system-tab="excel" onclick="setSystemTab('excel')">Excel 匯入</button>
+        <button class="btn" type="button" data-system-tab="backup" onclick="setSystemTab('backup')">備份與還原</button>
+        <button class="btn" type="button" data-system-tab="advanced" onclick="setSystemTab('advanced')">進階管理</button>
       </div>
-      <br>
-      <div class="card panel">
-        <h3>人員管理</h3>
-        <div class="filters" style="grid-template-columns:1fr 1fr auto;margin-bottom:14px">
-          <div class="field">
-            <label>所屬單位</label>
-            <select id="personDeptSelect" onchange="renderSettings()"></select>
-          </div>
-          <div class="field">
-            <label>新增人員</label>
-            <input id="newPerson" placeholder="輸入人員姓名">
-          </div>
-          <div class="field">
-            <label>&nbsp;</label>
-            <button class="btn primary" onclick="addPersonFromSettings()">新增人員</button>
-          </div>
+      <div id="systemBasicPanel">
+        <div class="card panel" style="margin-bottom:14px"><h3>安衛環大小事基本資料</h3><div class="master-tabs"><button class="btn tab-active" id="masterAspect" onclick="setMasterTab('aspects')">環保面向</button><button class="btn" id="masterSite" onclick="setMasterTab('sites')">公司／廠處</button><button class="btn" id="masterRoutine" onclick="setMasterTab('routine')">工作類別／單位及人員</button></div><div id="eventMaster"><p class="event-notice">停用項目仍保留在歷史紀錄中，可重新啟用。</p><div class="master-add"><input type="text" id="masterName" placeholder="新增名稱"><input type="color" id="masterColor" value="#2563eb"><button class="btn primary" onclick="addMaster()">新增</button></div><div class="table-wrap" id="masterTable"></div></div></div>
+        <div id="routineMaster" hidden><div class="grid2">
+          <div class="card panel"><h3>工作類別設定</h3><div class="setting-toolbar"><input id="newCategory" placeholder="新增類別，例如：廢棄物"><input id="newCategoryColor" class="color-input" type="color" value="#2563eb" title="選擇類別顏色"><button class="btn primary" onclick="addCategory()">新增</button></div><div class="table-wrap"><table id="categoryTable" class="category-table"></table></div></div>
+          <div class="card panel"><h3>單位管理</h3><div style="display:flex;gap:8px;margin-bottom:12px"><input id="newDept" placeholder="新增單位"><button class="btn primary" onclick="addDept()">新增</button></div><div class="table-wrap"><table id="deptTable"></table></div></div>
         </div>
-        <div class="table-wrap"><table id="peopleTable"></table></div>
+        <div class="card panel" style="margin-top:14px"><h3>人員管理</h3><div class="filters people-filters"><div class="field"><label>所屬單位</label><select id="personDeptSelect" onchange="renderSettings()"></select></div><div class="field"><label>新增人員</label><input id="newPerson" placeholder="輸入人員姓名"></div><div class="field"><label>&nbsp;</label><button class="btn primary" onclick="addPersonFromSettings()">新增人員</button></div></div><div class="table-wrap"><table id="peopleTable"></table></div></div></div>
       </div>
-      <br>
-      <div class="card panel">
-        <h3>資料管理</h3>
-        <button class="btn red" onclick="clearData()">清除本機資料</button>
-      </div></div>
+      <div id="systemExcelPanel" hidden>
+        <div class="card panel"><h3>工作 Excel 匯入</h3><p class="subtle-note">支援月份橫向、工作項目縱向格式。匯入前會預覽新增及疑似重複資料，確認後才寫入。</p><button class="btn primary" onclick="excelInput.click()">選擇 Excel</button></div>
+        <div class="card panel" style="margin-top:14px"><h3>最近匯入紀錄</h3><div id="importHistory"></div></div>
+      </div>
+      <div id="systemBackupPanel" hidden>
+        <div class="card panel"><h3>完整資料備份</h3><p class="subtle-note">備份例行工作、安衛環大小事及相關設定。主管交辦布告欄請使用其內部完整 Excel 匯出。</p><div class="backup-actions"><button class="btn primary" onclick="exportJson()">匯出完整 JSON 備份</button><button class="btn" onclick="jsonInput.click()">匯入 JSON 還原</button></div><p id="lastBackupTime" class="subtle-note">尚無備份紀錄</p></div>
+      </div>
+      <div id="systemAdvancedPanel" hidden>
+        <div class="card panel"><h3>雲端資料管理</h3><p class="subtle-note">本機資料寫入雲端前，先確認資料筆數及備份。此操作僅處理例行工作共用資料，不會搬移或覆蓋安衛環大小事及主管交辦資料。</p><div class="backup-actions"><button class="btn" onclick="previewPushLocalToCloud()">檢查本機與雲端資料</button><button class="btn primary" onclick="pushLocalToCloud()">確認本機→雲端</button></div><p id="cloudCompareSummary" class="subtle-note">請先完成 Google 登入及雲端讀取。</p><hr><h3>本機快取管理</h3><button class="btn red" onclick="clearData()">清除本機快取</button><p class="subtle-note">只清除目前瀏覽器快取，不會刪除 Firebase 雲端資料。</p></div>
+      </div>
     </section>
   </main>
 </div>
@@ -566,13 +602,19 @@
 </div>
 
 <div class="modal-back" id="eventModal"><div class="modal"><div class="modal-head"><div class="ocr-heading"><h3 id="eventModalTitle">新增紀錄</h3><button type="button" class="btn primary" onclick="openOcr()">OCR 智慧辨識</button></div><button class="btn" onclick="closeEvent()">×</button></div><div class="modal-body"><form id="eventForm" class="event-form" onsubmit="event.preventDefault();saveEventForm()"><input type="hidden" id="eventId"><div class="field"><label for="evDate">事件日期 *</label><input id="evDate" type="date" required></div><div class="field"><label for="evAspect">環保面向 *</label><select id="evAspect" required></select></div><div class="field full"><label for="evTitle">事件標題 *</label><input id="evTitle" required maxlength="300"></div><div class="field full"><label for="evSite">公司／廠處</label><select id="evSite"></select></div><div class="field full"><label for="evBody">事件內容 *</label><textarea id="evBody" required maxlength="100000"></textarea></div><div class="field full"><label for="evFollow">處理情形及後續追蹤</label><textarea id="evFollow" maxlength="100000"></textarea></div><div class="field"><label for="evPeople">相關人員／單位</label><input id="evPeople" maxlength="1000"></div><div class="field"><label for="evDoc">相關公文文號</label><input id="evDoc" maxlength="1000"></div><div class="field full"><label for="evLink">相關文件連結／路徑</label><textarea id="evLink" rows="3" placeholder="可輸入本機、NAS 路徑、網址或一般文字，每行一筆"></textarea><div class="event-notice">本機及 NAS 路徑可複製至檔案總管；一般網頁網址可於查看紀錄時開啟。</div><div><button type="button" class="btn small" onclick="copyEventText($('evLink').value)">複製全部路徑</button></div></div></form></div><div class="modal-foot"><button class="btn" onclick="closeEvent()">取消</button><button type="submit" form="eventForm" class="btn primary" id="eventSaveBtn">儲存紀錄</button></div></div></div>
-<div class="modal-back" id="eventViewModal"><div class="modal"><div class="modal-head"><h3>事件詳情</h3><button class="btn" onclick="eventViewModal.classList.remove('show')">×</button></div><div class="modal-body" id="eventDetail"></div><div class="modal-foot"><button class="btn" onclick="eventViewModal.classList.remove('show')">關閉</button></div></div></div>
 <div class="modal-back ocr-modal" id="ocrModal" role="dialog" aria-modal="true" aria-labelledby="ocrTitle"><div class="modal"><div class="modal-head"><h3 id="ocrTitle">OCR 智慧辨識</h3><button type="button" class="btn" onclick="closeOcr()" id="ocrClose">×</button></div><div class="modal-body">
 <div class="ocr-drop" id="ocrDrop" tabindex="0"><b>選擇、拖曳或貼上公文</b><div class="ocr-note">JPG／JPEG／PNG／PDF；可直接 Ctrl+V 貼上圖片。檔案只在瀏覽器中處理。</div><button class="btn" type="button" onclick="$('ocrFile').click()">選擇檔案</button><input type="file" id="ocrFile" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" hidden><div class="ocr-file-name" id="ocrFileName">尚未選擇檔案</div></div>
 <div class="ocr-pages" id="ocrPageTools" hidden><label for="ocrPageSpec">PDF 頁面（空白＝全部）</label><input id="ocrPageSpec" placeholder="例如 1,3-5"><span id="ocrPageCount" class="ocr-note"></span></div>
 <p class="ocr-note">首次辨識須下載 OCR 引擎與語言模型。辨識以繁體中文及英文為主；請核對日期、文號、面向及原文。</p><div class="ocr-pages"><button type="button" id="ocrStart" class="btn primary" onclick="runOcr()" disabled>開始智慧辨識</button><button type="button" id="ocrCancelRun" class="btn" onclick="cancelOcrRun()" hidden>停止辨識</button><span id="ocrStatus" class="ocr-status" role="status" aria-live="polite">請選擇檔案</span></div><progress class="ocr-progress" id="ocrProgress" max="100" value="0" hidden></progress>
 <section id="ocrResult" hidden><h3 class="ocr-preview-title">辨識結果預覽（可修改）</h3><p class="ocr-note">勾選要帶入的欄位；預設只選取原表單的空白欄位。已填欄位（含預設日期）如需覆蓋，須勾選並再次確認。</p><div class="ocr-preview" id="ocrFields"></div><h4>完整辨識文字</h4><textarea id="ocrRaw" readonly></textarea><button type="button" class="btn small" onclick="copyEventText($('ocrRaw').value)">複製完整文字</button></section>
 </div><div class="modal-foot"><button type="button" class="btn" onclick="closeOcr()">取消</button><button type="button" id="ocrApply" class="btn primary" onclick="applyOcr()" disabled>確認帶入欄位</button></div></div></div>
+<div class="drawer-backdrop" id="detailDrawerBackdrop" onclick="closeDetailDrawer()"></div>
+<aside class="detail-drawer" id="detailDrawer" aria-label="詳細資料面板" aria-hidden="true">
+  <div class="drawer-head"><div><span id="drawerEyebrow" class="drawer-eyebrow">詳細資料</span><h2 id="drawerTitle">工作詳情</h2></div><button type="button" class="btn" onclick="closeDetailDrawer()" aria-label="關閉詳細資料">×</button></div>
+  <div class="drawer-body" id="drawerContent"></div>
+  <div class="drawer-foot" id="drawerActions"></div>
+</aside>
+<div class="modal-back" id="excelPreviewModal"><div class="modal"><div class="modal-head"><h3>Excel 匯入預覽</h3><button class="btn" type="button" onclick="closeExcelPreview()">×</button></div><div class="modal-body"><p id="excelPreviewSummary" class="subtle-note"></p><div class="table-wrap"><table id="excelPreviewTable"></table></div></div><div class="modal-foot"><button class="btn" type="button" onclick="closeExcelPreview()">取消</button><button class="btn primary" type="button" onclick="applyExcelPreview()">確認匯入</button></div></div></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -597,6 +639,8 @@ let applyingRemote=false;
 let cloudLoaded=false;
 let lastCloudJson="";
 let cloudSaveInFlight=Promise.resolve();
+let cloudWriteEnabled=false;
+let cloudServerReady=false;
 
 function demoTasks(){
   return [
@@ -786,14 +830,17 @@ async function setupFirebaseSync(){
     cloudApi.onAuth((user)=>{
       cloudUser=user;
       connectEvents(user);
+      cloudServerReady=false;
+      cloudWriteEnabled=false;
+      if(typeof applyWriteAccessUI==='function')applyWriteAccessUI();
       signInBtn.style.display=user?"none":"inline-flex";
       signOutBtn.style.display=user?"inline-flex":"none";
       if(!user){
-        cloudLoaded=false;
+        cloudLoaded=false;cloudWriteEnabled=false;cloudServerReady=false;
         clearTimeout(cloudSaveTimer);cloudSaveTimer=null;
         if(cloudUnsubscribe){cloudUnsubscribe();cloudUnsubscribe=null;}
         updateCloudStatus("warn","Firebase 未登入");
-        cloudBanner.innerHTML="請先使用 Google 登入。登入成功後，資料會讀取 Firebase Firestore；可用「本機→雲端」把目前本機資料搬到 Firebase。";
+        cloudBanner.innerHTML="請先使用 Google 登入。登入後會讀取 Firebase 雲端資料；若雲端尚無工作資料，請至「系統管理→進階管理」檢查資料後再進行寫入。";
         return;
       }
 
@@ -801,29 +848,35 @@ async function setupFirebaseSync(){
       cloudBanner.innerHTML=`已登入：${user.email}。正在讀取 Firebase Firestore 資料。`;
 
       if(cloudUnsubscribe) cloudUnsubscribe();
-      cloudUnsubscribe=cloudApi.listenState((remote)=>{
+      cloudUnsubscribe=cloudApi.listenState((remote,meta)=>{
         applyingRemote=true;
+        const fromCache=Boolean(meta?.fromCache);
+        cloudServerReady=!fromCache;
         try{
           if(remote && remote.data){
+            cloudWriteEnabled=!fromCache;
             state=normalize(remote.data);
             lastCloudJson=JSON.stringify(state);
             cloudLoaded=true;
             renderAll();
-            updateCloudStatus("ok","雲端已同步");
-            cloudBanner.classList.remove("show");
+            if(typeof applyWriteAccessUI==='function')applyWriteAccessUI();
+            updateCloudStatus(fromCache?"warn":"ok",fromCache?"顯示最後同步快取，等待雲端確認":"雲端已同步");
+            if(fromCache){cloudBanner.classList.add("show");cloudBanner.innerHTML="目前顯示最後一次同步快取，正在向 Firebase 確認最新資料；確認完成前僅能查看。";}else cloudBanner.classList.remove("show");
           }else{
-            cloudLoaded=true;
+            cloudWriteEnabled=false;
+            cloudLoaded=!fromCache;
             lastCloudJson="";
-            updateCloudStatus("warn","雲端尚無資料");
+            updateCloudStatus("warn",fromCache?"正在確認雲端資料":"雲端尚無資料");
             cloudBanner.classList.add("show");
-            cloudBanner.innerHTML="Firebase 目前尚無資料。確認畫面資料正確後，請按右上角「本機→雲端」建立雲端資料。";
+            cloudBanner.innerHTML=fromCache?"正在確認雲端資料是否存在；確認前僅能查看本機快取。":"Firebase 目前尚無資料。請至系統管理→進階管理，檢查資料後再執行本機→雲端。";
+            if(typeof applyWriteAccessUI==='function')applyWriteAccessUI();
           }
         }finally{
           applyingRemote=false;
         }
       },(err)=>{
         console.error(err);
-        cloudLoaded=false;
+        cloudLoaded=false;cloudWriteEnabled=false;cloudServerReady=false;
         updateCloudStatus("err","雲端讀取失敗：" + (err.code || "unknown"));
         cloudBanner.classList.add("show");
         cloudBanner.innerHTML=`Firebase 讀取失敗（${err.code || "unknown"}）。請檢查 Firestore 規則、Google 登入帳號與 Authorized domains。`;
@@ -907,6 +960,7 @@ function renderTaskOwnerOptions(dept,selected=""){
   taskOwner.value=names.includes(selected)?selected:"";
 }
 function handleTaskDeptChange(){
+  if(taskDept.value==="__add_dept__"&&!requireRoutineWrite()){renderTaskDepartmentOptions(state.departments[0]||"其他");return;}
   if(taskDept.value==="__add_dept__"){
     const name=prompt("請輸入新增單位名稱：");
     if(name&&name.trim()){
@@ -927,6 +981,7 @@ function handleTaskDeptChange(){
 }
 function handleTaskOwnerChange(){
   if(taskOwner.value!=="__add_person__") return;
+  if(!requireRoutineWrite()){renderTaskOwnerOptions(taskDept.value,"");return;}
   const dept=taskDept.value;
   const name=prompt(`請輸入「${dept}」的人員姓名：`);
   if(name&&name.trim()){
@@ -1072,6 +1127,7 @@ function saveVisibleMemos(syncCloud=true){
 }
 function saveMemoBeforeRender(){
   saveVisibleMemos(true);
+  if(typeof monthDoneOpen!=='undefined')monthDoneOpen=false;
   renderAll();
 }
 function memoKey(){
@@ -1494,7 +1550,7 @@ function exportJson(){
   const payload={format:"environmental-dashboard-v1.4",routine:state,events:eventsReady?eventRecords:null,eventSettings:eventsReady?eventSettings:null,exportedAt:new Date().toISOString()};
   if(!eventsReady&&!confirm("目前未登入或大小事未同步，只能匯出本機例行工作備份。是否繼續？"))return;
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
-  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="環保大小事及例行工作_V1.4.3_"+localDate()+".json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="安衛環大小事及例行工作_V1.4.3_"+localDate()+".json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
 async function importJson(event){
   const file=event.target.files[0];event.target.value="";if(!file)return;
@@ -1515,7 +1571,7 @@ async function importJson(event){
       await withEventWrite(async()=>{await cloudApi.restoreEvents(records,merged,remove,next);});
     }else{
       if(cloudUser&&!cloudLoaded)throw Error("例行工作雲端尚未讀取完成");
-      if(!confirm("此備份只還原例行工作，既有環保大小事不受影響。確定覆蓋目前例行工作資料？"))return;
+      if(!confirm("此備份只還原例行工作，既有安衛環大小事不受影響。確定覆蓋目前例行工作資料？"))return;
       clearTimeout(cloudSaveTimer);cloudSaveTimer=null;await cloudSaveInFlight;
       if(cloudUser){await cloudApi.saveState(next);lastCloudJson=JSON.stringify(next);}
       state=next;renderAll();toastMsg("例行工作備份已還原");
@@ -1611,9 +1667,8 @@ async function saveEventForm(){
   try{data=validateImportedEvent(data);if(!aspectId)throw Error('請選擇環保面向');}catch(e){alert(e.message);return;}
   const {id:_,...payload}=data;if(await withEventWrite(()=>cloudApi.saveEvent(id,payload))){closeEvent();}
 }
-function viewEvent(id){const e=eventRecords.find(x=>x.id===id);if(!e)return;const fields=[['事件日期',e.date],['環保面向',eventName(e,'aspects')],['公司／廠處',eventName(e,'sites')],['事件內容',e.body],['處理情形及後續追蹤',e.follow],['相關人員／單位',e.people],['相關公文文號',e.doc],['建立時間',e.createdAt?new Date(e.createdAt).toLocaleString('zh-TW'):''],['最後修改時間',e.updatedAt?new Date(e.updatedAt).toLocaleString('zh-TW'):'']];$('eventDetail').innerHTML=`<h2>${h(e.title)}</h2><dl class="event-detail">${fields.map(([k,v])=>`<dt>${h(k)}</dt><dd>${h(v||'—')}</dd>`).join('')}<dt>相關文件連結／路徑</dt><dd>${renderEventPaths(e.link)}</dd></dl>`;$('eventViewModal').classList.add('show')}
 async function removeEvent(id){if(!eventWriteAllowed())return;const e=eventRecords.find(x=>x.id===id);if(e&&confirm(`確定永久刪除「${e.title}」？建議先匯出備份。`))await withEventWrite(()=>cloudApi.deleteEvent(id));}
-function exportEventsExcel(){if(!eventsReady){toastMsg('請先完成雲端同步');return;}if(!window.XLSX){alert('Excel 函式庫尚未載入');return;}const rows=selectedEvents().map(e=>({'事件日期':e.date,'環保面向':eventName(e,'aspects'),'公司／廠處':eventName(e,'sites'),'事件標題':e.title,'事件內容':e.body,'處理情形及後續追蹤':e.follow,'相關人員／單位':e.people,'相關公文文號':e.doc,'相關文件連結／路徑':e.link,'建立時間':e.createdAt,'最後修改時間':e.updatedAt}));const headers=['事件日期','環保面向','公司／廠處','事件標題','事件內容','處理情形及後續追蹤','相關人員／單位','相關公文文號','相關文件連結／路徑','建立時間','最後修改時間'];const wb=XLSX.utils.book_new(),ws=XLSX.utils.json_to_sheet(rows,{header:headers});ws['!cols']=headers.map((_,i)=>({wch:[0,10,9].includes(i)?22:[4,5].includes(i)?60:28}));XLSX.utils.book_append_sheet(wb,ws,'環保大小事');XLSX.writeFile(wb,'環保大小事_'+localDate()+'.xlsx');}
+function exportEventsExcel(){if(!eventsReady){toastMsg('請先完成雲端同步');return;}if(!window.XLSX){alert('Excel 函式庫尚未載入');return;}const rows=selectedEvents().map(e=>({'事件日期':e.date,'環保面向':eventName(e,'aspects'),'公司／廠處':eventName(e,'sites'),'事件標題':e.title,'事件內容':e.body,'處理情形及後續追蹤':e.follow,'相關人員／單位':e.people,'相關公文文號':e.doc,'相關文件連結／路徑':e.link,'建立時間':e.createdAt,'最後修改時間':e.updatedAt}));const headers=['事件日期','環保面向','公司／廠處','事件標題','事件內容','處理情形及後續追蹤','相關人員／單位','相關公文文號','相關文件連結／路徑','建立時間','最後修改時間'];const wb=XLSX.utils.book_new(),ws=XLSX.utils.json_to_sheet(rows,{header:headers});ws['!cols']=headers.map((_,i)=>({wch:[0,10,9].includes(i)?22:[4,5].includes(i)?60:28}));XLSX.utils.book_append_sheet(wb,ws,'安衛環大小事');XLSX.writeFile(wb,'安衛環大小事_'+localDate()+'.xlsx');}
 function setMasterTab(tab){masterTab=tab;renderEventMaster()}
 function renderEventMaster(){
   $('masterAspect').classList.toggle('tab-active',masterTab==='aspects');$('masterSite').classList.toggle('tab-active',masterTab==='sites');$('masterRoutine').classList.toggle('tab-active',masterTab==='routine');$('eventMaster').hidden=masterTab==='routine';$('routineMaster').hidden=masterTab!=='routine';if(masterTab==='routine')return;
@@ -1668,7 +1723,162 @@ const source=compactOcr((out.evTitle||'')+' '+text),titleText=compactOcr(out.evT
 function showOcrPreview(fields){const host=$('ocrFields');host.replaceChildren();for(const [target,label,type] of ocrDefs){const div=document.createElement('div');div.className='field'+(target==='evBody'||target==='evTitle'?' full':'');const check=document.createElement('input');check.type='checkbox';check.id='ocrUse_'+target;const lab=document.createElement('label');lab.className='ocr-use';lab.append(check,document.createTextNode(label));const el=document.createElement(type==='select'?'select':type==='textarea'?'textarea':'input');if(type==='select'){el.append(new Option('無法判斷／請選擇',''));for(const opt of $(target).options)if(opt.value)el.append(new Option(opt.textContent,opt.value));}else if(type!=='textarea')el.type=type;if(type==='textarea')el.rows=6;el.id='ocrValue_'+target;el.value=fields[target]||'';const existing=$(target).value.trim();check.checked=!!el.value&&!existing;const note=document.createElement('div');note.className='ocr-note';note.textContent=existing?'原欄位有內容，預設不覆蓋':!el.value?'未辨識，請人工填寫或選擇':'已辨識，請核對';el.addEventListener('input',()=>{if(!existing)check.checked=!!el.value.trim();});div.append(lab,el,note);host.append(div);}}
 function applyOcr(){if(ocrRun||!$('ocrModal').classList.contains('show'))return;const items=ocrDefs.filter(([id])=>$('ocrUse_'+id)?.checked).map(([id,label])=>({id,label,value:$('ocrValue_'+id).value.trim()})).filter(x=>x.value);if(!items.length){toastMsg('請勾選欲帶入的有效欄位');return;}const overwrites=items.filter(x=>$(x.id).value.trim()&&$(x.id).value!==x.value);if(overwrites.length&&!confirm('以下欄位已有內容，確定覆蓋？\n'+overwrites.map(x=>x.label).join('、')))return;for(const x of items){if($(x.id).tagName==='SELECT'&&![...$(x.id).options].some(o=>o.value===x.value))continue;$(x.id).value=x.value;}closeOcr();toastMsg('已帶入辨識結果，請確認後儲存紀錄');}
 
-updatePageTools("calendar");renderAll();
+
+// ===== V1.5 Dashboard integration layer =====
+let monthDoneOpen=false,workSubTab='all',systemSubTab='basic',drawerType='',drawerId='',pendingExcelTasks=[],pendingExcelFileName='';
+const LAST_BACKUP_KEY='envRoutineDashboardLastBackupAtV15';
+function routineWriteAllowed(){return Boolean(cloudUser&&cloudLoaded&&cloudServerReady&&cloudWriteEnabled&&navigator.onLine);}
+function requireRoutineWrite(){if(routineWriteAllowed())return true;toastMsg(!navigator.onLine?'目前離線，系統僅提供快取唯讀。':!cloudUser?'請先登入 Google 才能修改雲端資料。':!cloudWriteEnabled?'雲端尚未建立或尚未確認資料來源，請先至系統管理完成本機→雲端檢查。':'雲端資料尚未完成讀取，請稍候。');return false;}
+function toggleMobileNav(){const side=document.getElementById('mainSidebar'),back=document.getElementById('navBackdrop');side.classList.toggle('nav-open');back.classList.toggle('show',side.classList.contains('nav-open'));}
+function setWorkTab(tab){workSubTab=tab;document.getElementById('workAllPanel').hidden=tab!=='all';document.getElementById('workRoutinePanel').hidden=tab!=='routine';document.getElementById('workAllTab').classList.toggle('tab-active',tab==='all');document.getElementById('workRoutineTab').classList.toggle('tab-active',tab==='routine');if(document.getElementById('page-work').classList.contains('active'))document.getElementById('topTask').hidden=tab!=='all';}
+function setSystemTab(tab){systemSubTab=tab;for(const key of ['basic','excel','backup','advanced']){const el=document.getElementById('system'+key[0].toUpperCase()+key.slice(1)+'Panel');if(el)el.hidden=key!==tab;document.querySelector(`[data-system-tab="${key}"]`)?.classList.toggle('tab-active',key===tab);}if(tab==='backup')updateBackupTime();if(tab==='advanced')previewPushLocalToCloud();}
+function updatePageTools(page){
+  const filter=document.getElementById('routineFilters');filter.hidden=!['month','calendar','progress'].includes(page);const filterGrid=filter.querySelector('.filters');filterGrid.style.gridTemplateColumns=page==='month'?'repeat(2,minmax(0,1fr))':'minmax(220px,300px)';
+  for(const id of ['monthFilter','reminderFilter','categoryFilter','statusFilter']){const field=document.getElementById(id)?.closest('.field');if(field)field.hidden=page!=='month'||id!=='monthFilter';}
+  const yearField=document.getElementById('yearFilter')?.closest('.field');if(yearField)yearField.hidden=false;
+  const monthField=document.getElementById('monthFilter')?.closest('.field');if(monthField)monthField.hidden=page!=='month';
+  const titleMap={month:['本月工作重點','掌握本月應辦事項、期限及執行狀態'],calendar:['年度行事曆','掌握全年工作安排及月份分布'],events:['安衛環大小事','安衛環重要事件紀錄與後續追蹤'],supervisor:['主管交辦布告欄','主管指示獨立管理及歷程追溯'],work:['工作管理','查詢全部工作及管理例行工作設定'],progress:['工作進度分析','檢視年度工作量及完成率'],settings:['系統管理','基本資料、Excel、備份還原及進階管理']};
+  const pair=titleMap[page]||titleMap.month;document.getElementById('pageHeading').textContent=pair[0];document.getElementById('pageSubheading').textContent=pair[1];
+  document.getElementById('topTask').hidden=!(page==='month'||(page==='work'&&workSubTab==='all'));document.getElementById('topEvent').hidden=page!=='events';document.getElementById('topImport').hidden=true;
+  document.getElementById('topExportJson').hidden=true;document.getElementById('topImportJson').hidden=true;document.getElementById('topPushCloud').hidden=true;
+}
+function showPage(page){
+  if(!document.getElementById('page-'+page))return;
+  saveVisibleMemos(false);
+  document.querySelectorAll('.section').forEach(el=>el.classList.remove('active'));
+  document.getElementById('page-'+page).classList.add('active');
+  document.querySelectorAll('#nav button[data-page]').forEach(btn=>btn.classList.toggle('active',btn.dataset.page===page));
+  const side=document.getElementById('mainSidebar'),back=document.getElementById('navBackdrop');side.classList.remove('nav-open');back.classList.remove('show');
+  updatePageTools(page);renderAll();
+  if(page==='supervisor'){const frame=document.getElementById('supervisorFrame');if(frame&&!frame.dataset.loaded){frame.dataset.loaded='1';}}
+}
+function renderMonthPage(){
+  const year=Number(yearFilter.value)||new Date().getFullYear(),month=monthFromSelectValue(monthFilter.value),all=state.tasks.filter(t=>Number(t.year)===year&&Number(t.month)===month);
+  const done=all.filter(t=>t.status==='已完成'),open=all.filter(t=>t.status!=='已完成');
+  const priority=t=>{const s=taskDerivedStatus(t);return s==='已逾期'?0:s==='即將到期'?1:s==='進行中'?2:s==='暫緩'?4:3;};
+  const sort=(a,b)=>priority(a)-priority(b)||(a.deadline||'9999-12-31').localeCompare(b.deadline||'9999-12-31')||String(a.name||'').localeCompare(String(b.name||''),'zh-Hant');
+  open.sort(sort);done.sort((a,b)=>(b.completedDate||b.deadline||'').localeCompare(a.completedDate||a.deadline||''));
+  document.getElementById('monthKpis').innerHTML=[['本月工作總數',all.length,'total'],['尚未完成',open.length,'pending'],['已完成',done.length,'done']].map(([label,value,kind])=>`<div class="month-kpi ${kind}"><div class="label">${label}</div><div class="value">${value}</div></div>`).join('');
+  document.getElementById('monthOpenCount').textContent=`${open.length} 項`;
+  document.getElementById('monthDoneCount').textContent=`${done.length} 項`;
+  document.getElementById('monthDonePanel').hidden=!monthDoneOpen;document.getElementById('monthDoneToggle').setAttribute('aria-expanded',String(monthDoneOpen));document.querySelector('#monthDoneToggle .collapse-chevron').textContent=monthDoneOpen?'−':'＋';
+  const makeRows=items=>items.map(t=>{const derived=taskDerivedStatus(t),days=daysUntil(t.deadline),dateLabel=derived==='已逾期'?`<span class="overdue-text">${h(t.deadline||'—')}（逾期 ${Math.abs(days||0)} 天）</span>`:derived==='即將到期'?`<span class="due-text">${h(t.deadline||'—')}</span>`:h(t.deadline||'—');return `<tr><td><button class="task-title-link" type="button" onclick="openTaskDetail('${escapeJs(t.id)}')">${h(t.name||'未命名工作')}</button></td><td>${dateLabel}</td><td>${statusBadge(derived)}</td><td>${h(t.dept||'—')}<span class="task-owner-meta">${h(t.owner||'—')}</span></td></tr>`;}).join('');
+  document.getElementById('monthPageTable').innerHTML=`<thead><tr><th>工作事項</th><th>預定完成日期</th><th>狀態</th><th>負責單位／承辦人</th></tr></thead><tbody>${makeRows(open)||'<tr><td colspan="4" class="empty-cell">本月目前沒有待辦工作。</td></tr>'}</tbody>`;
+  document.getElementById('monthCompletedTable').innerHTML=`<thead><tr><th>工作事項</th><th>預定完成日期</th><th>狀態</th><th>負責單位／承辦人</th></tr></thead><tbody>${makeRows(done)||'<tr><td colspan="4" class="empty-cell">本月尚無已完成工作。</td></tr>'}</tbody>`;
+}
+function toggleMonthDone(){monthDoneOpen=!monthDoneOpen;renderMonthPage();}
+function renderTaskTable(id,tasks){
+  const host=document.getElementById(id);if(!host)return;
+  host.innerHTML=`<thead><tr><th>類別</th><th>工作項目</th><th>月份</th><th>執行月份</th><th>截止日期</th><th>負責部門</th><th>負責人</th><th>狀態</th><th>完成日期</th><th>提醒</th><th>操作</th></tr></thead><tbody>${tasks.map(t=>`<tr><td>${h(t.category||'—')}</td><td><button class="task-title-link" type="button" onclick="openTaskDetail('${escapeJs(t.id)}')">${h(t.name||'未命名工作')}</button></td><td>${h(t.month)}月</td><td>${h(repeatMonthsText(t))}</td><td>${h(fmtDate(t.deadline))}</td><td>${h(t.dept||'—')}</td><td>${h(t.owner||'—')}</td><td>${statusBadge(taskDerivedStatus(t))}</td><td>${h(fmtDate(t.completedDate))}</td><td>${h(t.reminderDays||7)}天</td><td><button class="btn small" onclick="openTaskDetail('${escapeJs(t.id)}')">查看</button> <button class="btn small" ${routineWriteAllowed()?'':'disabled'} onclick="editTask('${escapeJs(t.id)}')">編輯</button> <button class="btn red small" ${routineWriteAllowed()?'':'disabled'} onclick="deleteTask('${escapeJs(t.id)}')">刪除</button></td></tr>`).join('')||'<tr><td colspan="11">目前沒有資料</td></tr>'}</tbody>`;
+}
+function openDetailDrawer(type,id,title,content,actions=''){
+  drawerType=type;drawerId=id;document.getElementById('drawerEyebrow').textContent=type==='task'?'工作詳細資料':type==='event'?'安衛環大小事':'詳細資料';document.getElementById('drawerTitle').textContent=title||'詳細資料';document.getElementById('drawerContent').innerHTML=content;document.getElementById('drawerActions').innerHTML=actions;document.getElementById('detailDrawer').classList.add('show');document.getElementById('detailDrawer').setAttribute('aria-hidden','false');document.getElementById('detailDrawerBackdrop').classList.add('show');document.body.classList.add('drawer-open');}
+function closeDetailDrawer(){document.getElementById('detailDrawer').classList.remove('show');document.getElementById('detailDrawer').setAttribute('aria-hidden','true');document.getElementById('detailDrawerBackdrop').classList.remove('show');document.body.classList.remove('drawer-open');drawerType='';drawerId='';}
+function openTaskDetail(id){const t=state.tasks.find(x=>x.id===id);if(!t)return;const fields=[['年度／月份',`${t.year} 年 ${t.month} 月`],['類別',t.category],['執行頻率',t.frequency],['開始日期',t.startDate],['截止日期',t.deadline],['狀態',taskDerivedStatus(t)],['負責部門',t.dept],['負責人',t.owner],['完成日期',t.completedDate],['提醒天數',`${t.reminderDays||7} 天`],['執行月份',repeatMonthsText(t)],['備註',t.note]];const body=fields.map(([k,v])=>`<div class="drawer-field"><dt>${h(k)}</dt><dd>${h(v||'—')}</dd></div>`).join('');const writable=routineWriteAllowed();openDetailDrawer('task',id,t.name,body,`<button class="btn" ${writable?'':'disabled'} onclick="deleteTaskFromDrawer()">刪除</button><button class="btn primary" ${writable?'':'disabled'} onclick="editFromDrawer()">編輯工作</button>`);}
+function deleteTaskFromDrawer(){if(!requireRoutineWrite())return;const id=drawerId;closeDetailDrawer();deleteTask(id);}
+function editFromDrawer(){const type=drawerType,id=drawerId;if(type==='task'){if(!requireRoutineWrite())return;const t=state.tasks.find(x=>x.id===id);if(t){pendingDrawerTaskId=id;closeDetailDrawer();openTaskModal(t);}}else if(type==='event'){if(!eventWriteAllowed())return;pendingDrawerEventId=id;closeDetailDrawer();openEvent(id);}}
+function viewEvent(id){const e=eventRecords.find(x=>x.id===id);if(!e)return;const fields=[['事件日期',e.date],['環保面向',eventName(e,'aspects')],['公司／廠處',eventName(e,'sites')],['事件內容',e.body],['處理情形及後續追蹤',e.follow],['相關人員／單位',e.people],['相關公文文號',e.doc],['建立時間',e.createdAt?new Date(e.createdAt).toLocaleString('zh-TW'):''],['最後修改時間',e.updatedAt?new Date(e.updatedAt).toLocaleString('zh-TW'):'']];const body=`<h3>${h(e.title)}</h3>${fields.map(([k,v])=>`<div class="drawer-field"><dt>${h(k)}</dt><dd>${h(v||'—')}</dd></div>`).join('')}<div class="drawer-field"><dt>相關文件連結／路徑</dt><dd>${renderEventPaths(e.link)}</dd></div>`;const writable=Boolean(cloudUser&&eventsReady&&eventServerReady&&!eventBusy&&navigator.onLine);openDetailDrawer('event',id,e.title,body,`<button class="btn" ${writable?'':'disabled'} onclick="removeEventFromDrawer()">刪除</button><button class="btn primary" ${writable?'':'disabled'} onclick="editFromDrawer()">編輯紀錄</button>`);}
+function removeEventFromDrawer(){if(!eventWriteAllowed())return;const id=drawerId;closeDetailDrawer();removeEvent(id);}
+function renderEvents(){
+  $('eventStatus').textContent=eventStatusText();$('eventKpis').innerHTML=kpiHtml(eventStats(),eventsReady);selectOptions('eventAspect',[['','全部面向'],...filterMaster('aspects','aspectId')]);selectOptions('eventSite',[['','全部廠處'],...filterMaster('sites','siteId')]);
+  const records=selectedEvents();$('eventResultCount').textContent=eventsReady?`${records.length} 筆符合條件`:'';$('eventListBtn').classList.toggle('tab-active',eventMode==='list');$('eventTimelineBtn').classList.toggle('tab-active',eventMode==='timeline');
+  if(!eventsReady||!records.length){$('eventResults').innerHTML=`<p class="event-notice">${h(eventsReady?'沒有符合條件的紀錄':eventStatusText())}</p>`;return;}
+  $('eventResults').innerHTML=eventMode==='list'?`<div class="table-wrap"><table class="event-table"><thead><tr><th>事件日期</th><th>環保面向</th><th>公司／廠處</th><th>事件標題</th></tr></thead><tbody>${records.map(e=>`<tr><td>${h(e.date)}</td><td>${eventTag(e)}</td><td>${h(eventName(e,'sites'))}</td><td><button class="task-title-link" type="button" onclick="viewEvent('${escapeJs(e.id)}')">${h(e.title)}</button></td></tr>`).join('')}</tbody></table></div>`:`<div class="event-timeline">${records.map(e=>`<article class="event-item"><small>${h(e.date)}　${h(eventName(e,'sites'))}</small> ${eventTag(e)}<h4><button class="task-title-link" type="button" onclick="viewEvent('${escapeJs(e.id)}')">${h(e.title)}</button></h4><p>${h(e.body.slice(0,180))}${e.body.length>180?'…':''}</p><button class="btn small" onclick="viewEvent('${escapeJs(e.id)}')">查看詳情</button></article>`).join('')}</div>`;
+}
+function eventWriteAllowed(){if(!cloudUser||!eventsReady||!eventServerReady||eventBusy||!navigator.onLine){toastMsg(!navigator.onLine?'目前離線，安衛環大小事僅提供唯讀。':'請先登入並完成安衛環大小事雲端同步，或等待目前操作完成');return false;}return true;}
+function updateBackupTime(){const el=document.getElementById('lastBackupTime');if(!el)return;const value=localStorage.getItem(LAST_BACKUP_KEY);el.textContent=value?'最後成功備份：'+new Date(value).toLocaleString('zh-TW'):'尚無備份紀錄';}
+function downloadJsonPayload(payload,prefix='安衛環工作管理完整備份'){
+  const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${prefix}_${localDate()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1200);
+}
+function currentBackupPayload(){saveVisibleMemos(false);return {format:'environmental-dashboard-v1.4.1',routine:JSON.parse(JSON.stringify(state)),events:eventsReady?JSON.parse(JSON.stringify(eventRecords)):null,eventSettings:eventsReady?JSON.parse(JSON.stringify(eventSettings)):null,exportedAt:new Date().toISOString()};}
+function exportJson(){if(!cloudUser||!cloudLoaded||!cloudServerReady||!eventsReady||!eventServerReady||eventBusy||!navigator.onLine){alert('請登入並確認工作及安衛環大小事均完成雲端同步後，再匯出完整備份。');return;}const payload=currentBackupPayload();downloadJsonPayload(payload);localStorage.setItem(LAST_BACKUP_KEY,new Date().toISOString());updateBackupTime();toastMsg('完整 JSON 備份已匯出');}
+function mergeRoutineState(current,incoming){
+  const out=normalize(JSON.parse(JSON.stringify(current))),inc=normalize(JSON.parse(JSON.stringify(incoming)));const existing=new Set(out.tasks.map(t=>t.id));let added=0,conflicts=0;for(const t of inc.tasks){if(!existing.has(t.id)){out.tasks.push(t);existing.add(t.id);added++;}else if(JSON.stringify(out.tasks.find(x=>x.id===t.id))!==JSON.stringify(t))conflicts++;}
+  out.categories=[...new Set([...out.categories,...inc.categories])];out.departments=[...new Set([...out.departments,...inc.departments])];for(const person of inc.people)if(!out.people.some(p=>p.dept===person.dept&&p.name===person.name))out.people.push(person);out.categoryMeta={...(inc.categoryMeta||{}),...(out.categoryMeta||{})};out.history=[...out.history,...inc.history.filter(x=>!out.history.some(y=>y.file===x.file&&y.time===x.time))].slice(-100);out.memos={...(inc.memos||{}),...(out.memos||{})};out.yearMemos={...(inc.yearMemos||{}),...(out.yearMemos||{})};return {state:normalize(out),added,conflicts};
+}
+function mergeEventRecords(current,incoming){const map=new Map(current.map(x=>[x.id,x]));let added=0,conflicts=0;for(const e of incoming){if(!map.has(e.id)){map.set(e.id,e);added++;}else if(JSON.stringify(map.get(e.id))!==JSON.stringify(e))conflicts++;}return {records:[...map.values()],added,conflicts};}
+function mergeEventSettings(current,incoming){const out={type:'settings'};for(const key of ['aspects','sites']){const map=new Map(current[key].map(x=>[x.id,x]));for(const x of incoming[key])if(!map.has(x.id))map.set(x.id,x);out[key]=[...map.values()];}return out;}
+async function importJson(event){
+  const file=event.target.files[0];event.target.value='';if(!file)return;
+  try{
+    if(!cloudUser||!cloudLoaded||!cloudServerReady||!eventsReady||!eventServerReady||!navigator.onLine||eventBusy)throw Error('請先登入並完成工作及安衛環大小事雲端同步；離線時僅能查看快取。');
+    const raw=JSON.parse(await file.text()),full=['environmental-dashboard-v1.4','environmental-dashboard-v1.4.1'].includes(raw.format),routine=full?raw.routine:raw;
+    if(!routine||!Array.isArray(routine.tasks)||!routine.tasks.every(t=>t&&typeof t.id==='string'&&typeof t.name==='string'))throw Error('備份格式錯誤：缺少有效工作資料');
+    const incoming=normalize(routine),hasEvents=full&&Array.isArray(raw.events);if(full&&(!hasEvents||!raw.eventSettings))throw Error('完整備份缺少安衛環大小事或設定資料，已中止還原。');
+    const incomingEvents=hasEvents?raw.events.map(validateImportedEvent):[];if(new Set(incomingEvents.map(e=>e.id)).size!==incomingEvents.length)throw Error('事件 ID 重複');const incomingSettings=hasEvents?validateImportedSettings(raw.eventSettings):null;
+    const routineMerge=mergeRoutineState(state,incoming),eventMerge=hasEvents?mergeEventRecords(eventRecords,incomingEvents):null;
+    const routineDiff={current:state.tasks.length,incoming:incoming.tasks.length,merged:routineMerge.state.tasks.length,added:routineMerge.added,conflicts:routineMerge.conflicts};
+    const eventDiff=hasEvents?{current:eventRecords.length,incoming:incomingEvents.length,merged:eventMerge.records.length,added:eventMerge.added,conflicts:eventMerge.conflicts}:null;
+    const mode=prompt(`還原資料預覽\n\n工作：目前 ${routineDiff.current} 筆；備份 ${routineDiff.incoming} 筆；合併後 ${routineDiff.merged} 筆；新增 ${routineDiff.added} 筆；相同 ID 內容不同 ${routineDiff.conflicts} 筆。\n${hasEvents?`安衛環大小事：目前 ${eventDiff.current} 筆；備份 ${eventDiff.incoming} 筆；合併後 ${eventDiff.merged} 筆；新增 ${eventDiff.added} 筆；相同 ID 內容不同 ${eventDiff.conflicts} 筆。\n`:''}\n輸入 1＝完整還原（依備份覆蓋；會移除備份以外的安衛環大小事）。\n輸入 2＝合併（保留現有資料；同 ID 衝突以目前雲端資料為準）。\n取消＝不執行。`,'2');
+    if(!['1','2'].includes(String(mode||'')))return;const replace=mode==='1';if(!confirm(`即將執行${replace?'完整還原':'合併還原'}。系統會先下載目前資料的還原前備份，再寫入雲端。確定繼續？`))return;
+    downloadJsonPayload(currentBackupPayload(),'安衛環工作管理_還原前自動備份');localStorage.setItem(LAST_BACKUP_KEY,new Date().toISOString());updateBackupTime();
+    clearTimeout(cloudSaveTimer);cloudSaveTimer=null;await cloudSaveInFlight;
+    let nextRoutine=replace?incoming:routineMerge.state,nextEvents=eventRecords,nextSettings=eventSettings,removeIds=[];
+    if(hasEvents){if(replace){nextEvents=incomingEvents;nextSettings=incomingSettings;removeIds=eventRecords.filter(e=>!incomingEvents.some(x=>x.id===e.id)).map(e=>e.id);}else{nextEvents=eventMerge.records;nextSettings=mergeEventSettings(eventSettings,incomingSettings);}}
+    if(hasEvents)await cloudApi.restoreEvents(nextEvents,nextSettings,removeIds,nextRoutine);else await cloudApi.saveState(nextRoutine);state=nextRoutine;lastCloudJson=JSON.stringify(state);renderAll();toastMsg(`還原完成：${replace?'完整還原':'合併還原'}；工作新增 ${replace?incoming.tasks.length:routineMerge.added} 筆${hasEvents?'；安衛環大小事已更新':''}`);
+  }catch(err){alert('備份還原失敗：'+(err?.message||err));}
+}
+function previewPushLocalToCloud(){const el=document.getElementById('cloudCompareSummary');if(!el)return;if(!cloudUser||!cloudLoaded||!cloudServerReady||!navigator.onLine){el.textContent='請先登入並完成雲端伺服器確認；離線時不可執行雲端寫入。';return;}let remote={};try{remote=JSON.parse(lastCloudJson||'{}');}catch(_){}const remoteTasks=Array.isArray(remote.tasks)?remote.tasks:[],remoteMap=new Map(remoteTasks.map(t=>[t.id,t]));let added=0,changed=0;for(const t of state.tasks){if(!remoteMap.has(t.id))added++;else if(JSON.stringify(remoteMap.get(t.id))!==JSON.stringify(t))changed++;}const localIds=new Set(state.tasks.map(t=>t.id)),remoteOnly=remoteTasks.filter(t=>!localIds.has(t.id)).length;el.textContent=`本機工作 ${state.tasks.length} 筆／雲端工作 ${remoteTasks.length} 筆；本機新增 ${added} 筆、內容不同 ${changed} 筆、雲端獨有 ${remoteOnly} 筆。雲端獨有資料會隨整份工作狀態寫入而被取代，請先核對。此操作只寫入 routine_work_dashboard/shared_state，不會改動安衛環大小事及主管交辦。`;}
+async function pushLocalToCloud(){if(!cloudUser){await cloudSignIn();return;}if(!cloudLoaded||!cloudServerReady||!navigator.onLine||!eventsReady||!eventServerReady){toastMsg('請先完成工作及安衛環大小事雲端伺服器確認；離線時不可執行。');return;}previewPushLocalToCloud();const summary=document.getElementById('cloudCompareSummary').textContent;if(!confirm(`本機→雲端資料差異檢查：\n${summary}\n\n確認資料來源及差異後，是否繼續？`))return;downloadJsonPayload(currentBackupPayload(),'安衛環工作管理_雲端寫入前備份');localStorage.setItem(LAST_BACKUP_KEY,new Date().toISOString());updateBackupTime();if(!confirm('已下載目前資料的完整備份。最後確認：要將本機工作資料寫入 Firebase 共用文件嗎？'))return;if(await saveCloudNow(true)){cloudWriteEnabled=true;previewPushLocalToCloud();toastMsg('本機工作資料已寫入雲端');}}
+function updateCloudStatus(type,text){if(!document.getElementById('cloudText'))return;const allReady=Boolean(cloudUser&&cloudLoaded&&cloudServerReady&&cloudWriteEnabled&&eventsReady&&eventServerReady&&navigator.onLine);if(type==='ok'&&!allReady){type='warn';text=!cloudLoaded?'工作資料讀取中':!cloudWriteEnabled?'雲端尚無工作資料，請先確認資料來源':!eventServerReady?'工作資料已同步，安衛環大小事同步確認中':'雲端同步尚未全部完成';}else if(type==='ok')text='雲端已同步';cloudText.textContent=text;cloudDot.className=`cloud-dot ${type||''}`;if(type==='ok')cloudBanner.classList.remove('show');else cloudBanner.classList.add('show');}
+function setEventMode(mode){eventMode=mode;renderEvents();}
+function setMasterTab(tab){masterTab=tab;renderEventMaster();}
+function setCategoryColor(name,color){if(!requireRoutineWrite())return;state.categoryMeta=state.categoryMeta||{};state.categoryMeta[name]=state.categoryMeta[name]||{order:state.categories.indexOf(name)};state.categoryMeta[name].color=color;saveState();renderAll();toastMsg('已更新類別顏色');}
+function saveTask(){if(!requireRoutineWrite())return;const selectedMonths=taskFrequency.value==='單次'?[monthFromSelectValue(taskMonth.value)]:monthsForFrequency(taskFrequency.value,monthFromSelectValue(taskMonth.value));if(!taskName.value.trim()){toastMsg('請輸入工作名稱');return;}if(!taskDeadline.value){toastMsg('請輸入截止日期');return;}if(taskFrequency.value!=='單次'&&!selectedMonths.length){toastMsg('請至少勾選一個執行月份');return;}const base={id:editId.value||uid(),year:Number(taskYear.value),month:monthFromSelectValue(taskMonth.value),category:taskCategory.value,name:taskName.value.trim(),frequency:taskFrequency.value,startDate:taskStart.value,deadline:taskDeadline.value,dept:taskDept.value,owner:taskOwner.value||'',status:taskStatus.value,completedDate:taskCompleted.value,reminderDays:Number(taskReminder.value),note:taskNote.value.trim(),repeatMonths:selectedMonths,executionMonths:selectedMonths};if(!editId.value&&taskFrequency.value!=='單次'){const months=[...new Set(selectedMonths)].sort((a,b)=>a-b),startDay=dayFromDate(base.startDate,1),deadlineDay=dayFromDate(base.deadline,31);let added=0,skipped=0;months.forEach(m=>{const exists=state.tasks.some(t=>Number(t.year)===base.year&&Number(t.month)===Number(m)&&String(t.name||'').trim()===base.name&&String(t.owner||'')===String(base.owner||''));if(exists){skipped++;return;}state.tasks.push({...base,id:uid(),month:Number(m),startDate:base.startDate?buildDateByDay(base.year,m,startDay):'',deadline:buildDateByDay(base.year,m,deadlineDay),completedDate:'',repeatMonths:months,executionMonths:months});added++;});saveState();closeTaskModal();renderAll();toastMsg(`已建立 ${added} 筆工作，略過 ${skipped} 筆重複工作`);return;}if(base.status==='已完成'&&!base.completedDate)base.completedDate=localDate();const idx=state.tasks.findIndex(t=>t.id===base.id);if(idx>=0)state.tasks[idx]=base;else state.tasks.push(base);saveState();closeTaskModal();renderAll();toastMsg('已儲存工作');}
+function deleteTask(id){if(!requireRoutineWrite())return;if(confirm('確定永久刪除這筆工作？建議先匯出完整備份。')){state.tasks=state.tasks.filter(t=>t.id!==id);saveState();renderAll();toastMsg('工作已刪除');}}
+function addCategory(){if(!requireRoutineWrite())return;const v=newCategory.value.trim();if(!v)return;if(state.categories.includes(v)){toastMsg('此類別已存在');return;}state.categoryMeta=state.categoryMeta||{};state.categories.push(v);state.categoryMeta[v]={color:newCategoryColor?.value||'#168c87',order:nextCategoryOrder()};newCategory.value='';saveState();renderAll();toastMsg('已新增類別');}
+function addDept(){if(!requireRoutineWrite())return;const v=newDept.value.trim();if(!v)return;if(state.departments.includes(v)){toastMsg('此單位已存在');return;}state.departments.push(v);newDept.value='';saveState();renderAll();personDeptSelect.value=v;renderSettings();toastMsg('已新增單位');}
+function addPersonFromSettings(){if(!requireRoutineWrite())return;const dept=personDeptSelect.value,name=newPerson.value.trim();if(!dept||!name)return;if(state.people.some(p=>p.dept===dept&&p.name===name)){toastMsg('此人員已存在');return;}state.people.push({dept,name});newPerson.value='';saveState();renderAll();personDeptSelect.value=dept;renderSettings();toastMsg('已新增人員');}
+function renameCategory(oldName){if(!requireRoutineWrite())return;const next=prompt('請輸入新的類別名稱：',oldName);if(!next||!next.trim()||next.trim()===oldName)return;const name=next.trim();if(state.categories.includes(name)){toastMsg('新的類別名稱已存在');return;}state.categories=state.categories.map(c=>c===oldName?name:c);state.tasks.forEach(t=>{if(t.category===oldName)t.category=name;});state.categoryMeta=state.categoryMeta||{};state.categoryMeta[name]={...(state.categoryMeta[oldName]||{}),color:state.categoryMeta[oldName]?.color||'#64748b'};delete state.categoryMeta[oldName];state=normalize(state);saveState();renderAll();toastMsg('已修改類別名稱');}
+function deleteCategory(name){if(!requireRoutineWrite())return;const count=categoryUsage(name),others=state.categories.filter(c=>c!==name);if(count>0){if(!others.length){alert('此類別仍有工作使用，且沒有其他類別可以合併。');return;}const target=prompt(`類別「${name}」目前有 ${count} 筆工作使用。請輸入要合併到哪個類別：\n\n${others.join('、')}`,others[0]);if(!target||!target.trim())return;const mergeTo=target.trim();if(!others.includes(mergeTo)){alert('找不到指定的合併類別，請重新操作。');return;}if(!confirm(`確定將「${name}」的 ${count} 筆工作合併到「${mergeTo}」，並刪除「${name}」？`))return;state.tasks.forEach(t=>{if(t.category===name)t.category=mergeTo;});}else if(!confirm(`確定刪除未使用的類別「${name}」？`))return;state.categories=state.categories.filter(c=>c!==name);if(state.categoryMeta)delete state.categoryMeta[name];state=normalize(state);saveState();renderAll();toastMsg('已刪除類別');}
+function renameDept(oldName){if(!requireRoutineWrite())return;const next=prompt('請輸入新的單位名稱：',oldName);if(!next||!next.trim()||next.trim()===oldName)return;const name=next.trim();if(state.departments.includes(name)){toastMsg('新的單位名稱已存在');return;}state.departments=state.departments.map(d=>d===oldName?name:d);state.people.forEach(p=>{if(p.dept===oldName)p.dept=name;});state.tasks.forEach(t=>{if(t.dept===oldName)t.dept=name;});saveState();renderAll();toastMsg('已修改單位名稱');}
+function deleteDept(name){if(!requireRoutineWrite())return;const used=state.tasks.some(t=>t.dept===name)||state.people.some(p=>p.dept===name);if(used){alert('此單位仍有工作資料或人員資料，請先更換相關資料。');return;}if(confirm(`確定刪除單位「${name}」？`)){state.departments=state.departments.filter(d=>d!==name);saveState();renderAll();}}
+function renamePerson(dept,oldName){if(!requireRoutineWrite())return;const next=prompt('請輸入新的人員姓名：',oldName);if(!next||!next.trim()||next.trim()===oldName)return;const name=next.trim();if(state.people.some(p=>p.dept===dept&&p.name===name)){toastMsg('此人員姓名已存在');return;}state.people.forEach(p=>{if(p.dept===dept&&p.name===oldName)p.name=name;});state.tasks.forEach(t=>{if(t.dept===dept&&t.owner===oldName)t.owner=name;});saveState();renderAll();personDeptSelect.value=dept;renderSettings();}
+function deletePerson(dept,name){if(!requireRoutineWrite())return;if(state.tasks.some(t=>t.dept===dept&&t.owner===name)){alert('此人員仍有工作資料，請先更換該工作的負責人。');return;}if(confirm(`確定刪除「${dept}／${name}」？`)){state.people=state.people.filter(p=>!(p.dept===dept&&p.name===name));saveState();renderAll();}}
+function saveYearMemo(){if(!requireRoutineWrite())return;state.yearMemos=state.yearMemos||{};state.yearMemos[yearMemo.dataset.key||yearMemoKey()]=yearMemo.value.trim();saveState();toastMsg('年度備註已儲存');}
+function saveMemo(){if(!requireRoutineWrite())return;state.memos=state.memos||{};state.memos[monthMemo.dataset.key||memoKey()]=monthMemo.value.trim();saveState();toastMsg('月份備註已儲存');}
+function clearYearMemo(){if(!requireRoutineWrite())return;if(confirm('確定清空本年度備註？')){yearMemo.value='';saveYearMemo();}}
+function clearMemo(){if(!requireRoutineWrite())return;if(confirm('確定清空本月備註？')){monthMemo.value='';saveMemo();}}
+function clearData(){if(!cloudUser||!cloudServerReady||!navigator.onLine){toastMsg('請先登入並完成雲端伺服器確認，再清除本機快取。');return;}if(!confirm('確定清除目前瀏覽器的本機快取？此操作不會刪除 Firebase 雲端資料。'))return;localStorage.removeItem(STORAGE_KEY);toastMsg('已清除本機快取；重新載入後會從雲端重新讀取。');location.reload();}
+function importExcel(event){const file=event.target.files?.[0];event.target.value='';if(!file)return;if(!requireRoutineWrite())return;pendingExcelFileName=file.name;const reader=new FileReader();reader.onload=e=>{try{const wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'}),added=[];wb.SheetNames.forEach(name=>{const rows=XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,raw:false,defval:''});if(!rows.length)return;const header=rows.find(r=>r.some(c=>/1月/.test(String(c))))||rows[0],monthCols={};header.forEach((c,i)=>{const m=String(c).match(/(\d{1,2})月/);if(m)monthCols[i]=Number(m[1]);});const importYear=Number(yearFilter.value)||new Date().getFullYear();let currentCategory='';rows.forEach((row,ri)=>{if(ri===0)return;const first=String(row[0]||'').trim();if(first)currentCategory=inferCategory(first,currentCategory);Object.entries(monthCols).forEach(([ci,m])=>{const text=String(row[Number(ci)]||'').trim();if(!text)return;const category=inferCategory(text,currentCategory);text.split(/\n|；|;/).map(x=>x.trim()).filter(Boolean).forEach(piece=>added.push({id:uid(),year:importYear,month:m,category,name:piece,frequency:'單次',startDate:`${importYear}-${String(m).padStart(2,'0')}-01`,deadline:extractDeadline(importYear,m,piece),dept:'其他',owner:'',status:'尚未開始',completedDate:'',reminderDays:14,note:`Excel 匯入：${name}`,repeatMonths:[m],executionMonths:[m]}));});});});const existing=state.tasks;const seen=new Set();const duplicates=added.filter(t=>{const key=[Number(t.year),Number(t.month),String(t.name).trim(),String(t.owner||'')].join('|');const duplicate=existing.some(x=>Number(x.year)===Number(t.year)&&Number(x.month)===Number(t.month)&&String(x.name).trim()===String(t.name).trim()&&String(x.owner||'')===String(t.owner||''))||seen.has(key);seen.add(key);return duplicate;});pendingExcelTasks=added.filter(t=>!duplicates.includes(t));$('excelPreviewSummary').textContent=`檔案：${file.name}｜解析 ${added.length} 筆｜可新增 ${pendingExcelTasks.length} 筆｜疑似重複 ${duplicates.length} 筆（預設略過）`;const sample=added.slice(0,80);$('excelPreviewTable').innerHTML=`<thead><tr><th>年度</th><th>月份</th><th>類別</th><th>工作名稱</th><th>截止日期</th><th>判定</th></tr></thead><tbody>${sample.map(t=>`<tr><td>${t.year}</td><td>${t.month}月</td><td>${h(t.category)}</td><td>${h(t.name)}</td><td>${h(t.deadline)}</td><td>${duplicates.includes(t)?'疑似重複（略過）':'可新增'}</td></tr>`).join('')}${added.length>80?`<tr><td colspan="6">另有 ${added.length-80} 筆未展開顯示</td></tr>`:''}</tbody>`;$('excelPreviewModal').classList.add('show');}catch(err){alert('Excel 解析失敗：'+err.message);}};reader.readAsArrayBuffer(file);}
+function closeExcelPreview(){$('excelPreviewModal').classList.remove('show');pendingExcelTasks=[];pendingExcelFileName='';}
+function applyExcelPreview(){if(!requireRoutineWrite())return;const count=pendingExcelTasks.length;if(!count){toastMsg('沒有可新增的工作');closeExcelPreview();return;}state.tasks.push(...pendingExcelTasks);state.history.unshift({file:pendingExcelFileName||'Excel 匯入',time:new Date().toLocaleString('zh-TW'),count});state.history=state.history.slice(0,10);saveState();renderAll();closeExcelPreview();toastMsg(`已匯入 ${count} 筆工作`);}
+function applyWriteAccessUI(){const canWrite=routineWriteAllowed(),eventCanWrite=Boolean(cloudUser&&eventsReady&&eventServerReady&&!eventBusy&&navigator.onLine);document.querySelectorAll('#yearMemo,#monthMemo').forEach(el=>el.readOnly=!canWrite);document.querySelectorAll('#page-settings input,#page-settings select').forEach(el=>{if(el.id!=='excelInput'&&el.id!=='jsonInput')el.disabled=!canWrite;});document.getElementById('topTask').disabled=!canWrite;document.getElementById('topEvent').disabled=!eventCanWrite;document.querySelectorAll('#taskModal .modal-foot .btn.primary').forEach(el=>el.disabled=!canWrite);document.querySelectorAll('#allTaskTable button[onclick*="editTask"],#allTaskTable button[onclick*="deleteTask"]').forEach(el=>el.disabled=!canWrite);const eventSave=document.getElementById('eventSaveBtn');if(eventSave)eventSave.disabled=!eventCanWrite;if(drawerType==='task')document.querySelectorAll('#drawerActions button').forEach(b=>b.disabled=!canWrite);if(drawerType==='event')document.querySelectorAll('#drawerActions button').forEach(b=>b.disabled=!eventCanWrite);if(!canWrite&&cloudUser&&cloudLoaded&&!cloudWriteEnabled)updateCloudStatus('warn','雲端資料尚未確認');}
+window.addEventListener('online',()=>{cloudWriteEnabled=false;cloudServerReady=false;eventServerReady=false;eventCacheStale=true;if(cloudUser)connectEvents(cloudUser);updateCloudStatus('warn','網路恢復，正在確認雲端資料');applyWriteAccessUI();});window.addEventListener('offline',()=>{cloudWriteEnabled=false;cloudServerReady=false;eventServerReady=false;eventCacheStale=true;updateCloudStatus('warn','目前離線｜快取唯讀');applyWriteAccessUI();});
+// Ensure drawer remains fresh after successful edits.
+const _saveTaskV15=saveTask;saveTask=function(){const shouldReopen=Boolean(pendingDrawerTaskId),id=editId.value||pendingDrawerTaskId;_saveTaskV15();if(shouldReopen&&id&&!taskModal.classList.contains('show')){pendingDrawerTaskId='';setTimeout(()=>openTaskDetail(id),0);}};
+const _saveEventFormV15=saveEventForm;saveEventForm=async function(){const shouldReopen=Boolean(pendingDrawerEventId),id=$('eventId').value||pendingDrawerEventId;await _saveEventFormV15();if(shouldReopen&&id&&!$('eventModal').classList.contains('show')){pendingDrawerEventId='';setTimeout(()=>viewEvent(id),250);}};
+const EVENT_CACHE_KEY='envRoutineDashboardEventsCacheV15';
+let eventServerReady=false,eventCacheStale=false;
+connectEvents=function(user){
+  if(eventUnsub){eventUnsub();eventUnsub=null;}const gen=++eventGeneration;eventServerReady=false;eventCacheStale=false;eventError='';
+  try{const cached=JSON.parse(localStorage.getItem(EVENT_CACHE_KEY)||'null');if(cached&&Array.isArray(cached.records)&&cached.settings){eventRecords=cached.records.map(validateImportedEvent);eventSettings=validateImportedSettings(cached.settings);eventsReady=true;eventCacheStale=true;}else{eventRecords=[];eventSettings=makeDefaults();eventsReady=false;}}catch(e){eventRecords=[];eventSettings=makeDefaults();eventsReady=false;eventError='本機快取格式異常：'+e.message;}
+  renderEvents();renderEventMaster();
+  if(!user||!navigator.onLine)return;
+  eventUnsub=cloudApi.listenEvents((docs,meta)=>{
+    if(gen!==eventGeneration||meta.hasPendingWrites)return;
+    if(meta.fromCache&&eventCacheStale&&eventsReady){renderEvents();renderEventMaster();return;}
+    try{const settings=docs.find(d=>d.id==='_settings');const nextSettings=settings?validateImportedSettings(settings):makeDefaults();const nextRecords=docs.filter(d=>d.id!=='_settings'&&d.type==='event').map(validateImportedEvent);eventSettings=nextSettings;eventRecords=nextRecords;eventsReady=true;eventCacheStale=Boolean(meta.fromCache);eventServerReady=!meta.fromCache;
+      if(eventServerReady){try{localStorage.setItem(EVENT_CACHE_KEY,JSON.stringify({records:eventRecords,settings:eventSettings,savedAt:new Date().toISOString()}));}catch(e){console.warn('安衛環大小事快取容量不足，仍保留雲端資料。',e);}}
+      eventError='';
+      if(eventServerReady&&cloudLoaded&&cloudWriteEnabled)updateCloudStatus('ok','雲端已同步');
+    }catch(e){eventError='資料格式異常：'+e.message;if(!eventsReady)eventsReady=false;}
+    renderEvents();renderEventMaster();applyWriteAccessUI();
+  },err=>{if(gen!==eventGeneration)return;eventServerReady=false;eventError=err.code||err.message;renderEvents();renderEventMaster();updateCloudStatus('warn','安衛環大小事同步失敗：'+eventError);});
+};
+function eventStatusText(){if(!navigator.onLine&&eventsReady)return '目前離線：顯示最後同步快取（唯讀）';if(eventCacheStale&&!eventServerReady&&eventsReady)return '正在確認雲端資料；目前顯示最後同步快取';return eventsReady?(eventServerReady?'安衛環大小事雲端已同步':'安衛環大小事快取資料'):eventError?'安衛環大小事同步失敗：'+eventError:cloudUser?'安衛環大小事雲端讀取中':'請先登入 Google 以讀取及管理安衛環大小事';}
+function eventWriteAllowed(){if(!cloudUser||!eventsReady||!eventServerReady||eventBusy||!navigator.onLine){toastMsg(!navigator.onLine?'目前離線，安衛環大小事僅提供快取唯讀。':'請先登入並完成安衛環大小事雲端同步，或等待目前操作完成');return false;}return true;}
+const _saveCloudNowV15=saveCloudNow;saveCloudNow=async function(force=false){if(!navigator.onLine){updateCloudStatus('warn','目前離線｜快取唯讀');return false;}const result=await _saveCloudNowV15(force);if(result){cloudWriteEnabled=true;applyWriteAccessUI();}return result;};
+let lastStableRoutineJson=JSON.stringify(state);
+const _saveStateV15=saveState;saveState=function(syncCloud=true){if(syncCloud&&!routineWriteAllowed()){toastMsg('目前資料為唯讀狀態，未寫入變更。');return false;}const result=_saveStateV15(syncCloud);if(syncCloud)lastStableRoutineJson=JSON.stringify(state);return result;};
+const _renderAllV15=renderAll;renderAll=function(){_renderAllV15();if(cloudUser&&cloudLoaded&&cloudWriteEnabled)lastStableRoutineJson=JSON.stringify(state);applyWriteAccessUI();};
+const _saveVisibleMemosV15=saveVisibleMemos;saveVisibleMemos=function(syncCloud=true){if(!routineWriteAllowed())return;_saveVisibleMemosV15(syncCloud);};
+let pendingDrawerTaskId='',pendingDrawerEventId='';
+const _closeTaskModalV15=closeTaskModal;closeTaskModal=function(){_closeTaskModalV15();pendingDrawerTaskId='';};
+const _closeEventV15=closeEvent;closeEvent=function(){_closeEventV15();pendingDrawerEventId='';};
+// Keep the local cache read-only until a signed-in cloud source has been explicitly loaded or migrated.
+
+updatePageTools("month");setWorkTab("all");setSystemTab("basic");renderAll();
 setupFirebaseSync();
 </script>
 <script src="../ehs-home-button.js?v=20261118-r1"></script></body>

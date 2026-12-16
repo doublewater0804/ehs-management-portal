@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>安衛環大小事及例行工作 Dashboard｜Firebase版 V1.5.2</title>
+  <title>安衛環大小事及例行工作 Dashboard｜Firebase版 V1.5.3</title>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script type="module">
@@ -383,7 +383,7 @@
   <aside id="mainSidebar">
     <div class="brand">
       <div class="logo">E</div>
-      <div><h1>安衛環大小事<br>及例行工作</h1><p>Dashboard｜V1.5.2</p></div>
+      <div><h1>安衛環大小事<br>及例行工作</h1><p>Dashboard｜V1.5.3</p></div>
     </div>
     <div class="nav" id="nav">
       <div class="nav-group">日常管理</div>
@@ -641,12 +641,14 @@ const STORAGE_KEY="envRoutineDashboardFirebaseCacheV13";
 const LEGACY_STORAGE_KEY="envRoutineDashboardFirebaseCacheV12";
 const STATUS_LIST=["全部","尚未開始","進行中","已完成","暫緩"];
 const DEFAULT_CATEGORIES=["空污費","水污費","碳費","ISO 14001","自願減量","永續報告","環保預算","其他"];
+const R153_WORK_CATEGORY_ADDITIONS=["工安","消防"];
 const DEFAULT_DEPTS=["安衛處","環保處","管理部","轉型組","其他"];
 const CHART_COLORS=["#2563eb","#14b8a6","#22c55e","#f59e0b","#8b5cf6","#ef4444","#64748b","#06b6d4"];
 const DEFAULT_CATEGORY_COLORS=["#2563eb","#16a34a","#8b5cf6","#f59e0b","#0e7490","#be123c","#64748b","#a21caf"];
 const DEFAULT_CATEGORY_COLOR_MAP={
   "空污費":"#2563eb","水污費":"#16a34a","碳費":"#8b5cf6","ISO 14001":"#f59e0b",
-  "自願減量":"#0e7490","永續報告":"#be123c","環保預算":"#64748b","其他":"#475569"
+  "自願減量":"#0e7490","永續報告":"#be123c","環保預算":"#64748b","其他":"#475569",
+  "工安":"#315c91","消防":"#b45309"
 };
 let charts={};
 let state=loadState();
@@ -693,7 +695,11 @@ function normalize(s){
     const repeatMonths=monthsSource.map(Number).filter(m=>m>=1&&m<=12);
     return {...clean,dept:clean.dept||"其他",owner:clean.owner||"",repeatMonths,executionMonths:repeatMonths};
   });
-  s.categories=[...new Set([...(s.categories||[]),...DEFAULT_CATEGORIES,...s.tasks.map(t=>t.category).filter(Boolean)])];
+  // Seed the two new categories once per state (including existing cloud data).
+  // Subsequent user renames/deletions must not recreate them during normalization.
+  const categoryAdditions=s.workCategorySeedR153===true?[]:R153_WORK_CATEGORY_ADDITIONS;
+  s.categories=[...new Set([...(s.categories||[]),...DEFAULT_CATEGORIES,...s.tasks.map(t=>t.category).filter(Boolean),...categoryAdditions])];
+  s.workCategorySeedR153=true;
   s.categoryMeta=s.categoryMeta||{};
   s.categories.forEach((c,i)=>{
     if(!s.categoryMeta[c]) s.categoryMeta[c]={color:DEFAULT_CATEGORY_COLOR_MAP[c]||DEFAULT_CATEGORY_COLORS[i%DEFAULT_CATEGORY_COLORS.length],order:i};

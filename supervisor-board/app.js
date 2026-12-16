@@ -1,4 +1,4 @@
-import {startAuth,login,logout,loadAll,saveSupervisor,saveRecord,deleteRecord,saveStatusSettings,saveSourceSettings,isAdmin,isDemo,getUser} from './data.js';
+import {startAuth,login,logout,loadAll,saveSupervisor,saveRecord,deleteRecord,saveStatusSettings,saveSourceSettings,isAdmin,isDemo,getUser} from './data.js?v=1.5.2';
 import {normalizeSupervisor,normalizeRecord,normalizeStatus,normalizeStatusList,sortStatusOptions,initialStatuses,initialSources,normalizeSource,normalizeSourceList,sortSourceOptions,sourceUsed,ownId} from './schema.js';
 import {downloadExcel,previewImport} from './excel.js';
 const $=id=>document.getElementById(id);
@@ -15,7 +15,7 @@ function authScreen(u){
   const good=isLoggedIn();document.body.classList.toggle('offline',!navigator.onLine);$('workspace').hidden=!good;
   $('login-panel').hidden=EMBEDDED||good;
   $('embedded-access').hidden=!EMBEDDED||good;
-  if(EMBEDDED&&!good)$('embedded-access').textContent=u?'目前登入帳號未符合主管交辦布告欄的原管理員權限，請改用指定管理員帳號。':'請先於安衛環工作管理 Dashboard 完成 Google 登入。主管交辦布告欄仍僅限原指定管理員帳號存取。';
+  if(EMBEDDED&&!good)$('embedded-access').textContent=u?'目前登入帳號未符合主管交辦布告欄的原管理員權限，請改用指定管理員帳號。':'請先於安衛環大小事及例行工作 Dashboard 完成 Google 登入。主管交辦布告欄仍僅限原指定管理員帳號存取。';
   $('account-label').textContent=good?(isDemo()?'DEMO 本機示範':u?.email||'已登入'):(u?.email?'目前帳號未獲授權':'未登入');
   $('account-label').hidden=EMBEDDED;
   $('logout-denied').hidden=!u||EMBEDDED;
@@ -404,7 +404,7 @@ $('export-pdf').onclick=()=>printRecords('pdf');$('print-records').onclick=()=>p
 $('export-xlsx').onclick=async()=>{try{await downloadExcel(state);}catch(e){fail(e);}};
 $('import-file').onchange=e=>chooseImportFile(e.target.files[0]);$('apply-import').onclick=applyImport;
 $('notice').hidden=true;
-startAuth(async u=>{authScreen(u);if(isLoggedIn()){await refresh();}else {Object.assign(state,{supervisors:[],records:[],history:[]});}}).catch(e=>{$('login-panel').hidden=false;$('account-label').textContent='連線失敗';$('login-error').textContent=`Firebase 初始化失敗：${e.message}`;fail(e);});
+startAuth(async u=>{authScreen(u);if(isLoggedIn()){await refresh();}else {Object.assign(state,{supervisors:[],records:[],history:[]});}}).catch(e=>{$('login-panel').hidden=EMBEDDED;$('embedded-access').hidden=!EMBEDDED;if(EMBEDDED)$('embedded-access').textContent='登入服務連線失敗，請重新整理 Dashboard。';$('account-label').textContent='連線失敗';$('login-error').textContent=`Firebase 初始化失敗：${e.message}`;fail(e);});
 
 window.addEventListener('offline',()=>{document.body.classList.add('offline');alertMsg('目前離線，主管交辦布告欄僅提供快取唯讀。');});
 window.addEventListener('online',()=>{document.body.classList.remove('offline');if(isLoggedIn())refresh();});

@@ -22,7 +22,7 @@ export async function startAuth(onChange){
   fb=await import('https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js');
   lib=await import('https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js');
   const database=await import('https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js');
-  const app=EMBEDDED?(fb.getApps().find(x=>x.name==='[DEFAULT]')||fb.initializeApp(firebaseConfig)):(fb.getApps().find(x=>x.name==='ehs-portal')||fb.initializeApp(firebaseConfig,'ehs-portal'));
+  const app=fb.getApps().find(x=>x.name==='ehs-portal')||fb.initializeApp(firebaseConfig,'ehs-portal');
   auth=lib.getAuth(app);db=database.getFirestore(app);fb=database;
   authObserver=lib.onAuthStateChanged(auth,u=>{current=u;onChange(u);});
 }

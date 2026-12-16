@@ -358,6 +358,25 @@
       main{padding:15px 13px 28px}.top{align-items:flex-start;flex-direction:column}.top h2{font-size:21px}.actions{width:100%;gap:6px}.actions .cloud-status{height:36px}.actions .btn{height:36px}.filters{grid-template-columns:repeat(2,minmax(0,1fr))}.month-kpis{gap:7px}.month-kpi{padding:11px}.month-kpi .value{font-size:23px}.month-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.month-card{min-height:145px}.list-tools{grid-template-columns:1fr 1fr}.people-filters{grid-template-columns:1fr!important}.supervisor-frame-card iframe{height:calc(100dvh - 150px);min-height:720px}.detail-drawer{width:100vw}.drawer-head{padding:17px}.drawer-body{padding:16px}.drawer-foot{padding:12px 16px}.month-work-table th:nth-child(1){width:42%}.month-work-table th:nth-child(4){width:25%}
     }
     @media(max-width:430px){.month-kpi .label{font-size:11px}.month-kpi .value{font-size:21px}.month-work-table th:nth-child(2),.month-work-table td:nth-child(2){display:none}.month-work-table th:nth-child(1){width:55%}.month-work-table th:nth-child(3){width:22%}.month-work-table th:nth-child(4){width:23%}.month-grid{gap:8px}.month-card{padding:9px}}
+  
+    /* 本月工作：將直接編輯入口固定在每筆資料最右側，避免必須先開啟右側詳細面板 */
+    .month-work-table th:nth-child(1){width:40%}
+    .month-work-table th:nth-child(2){width:16%}
+    .month-work-table th:nth-child(3){width:14%}
+    .month-work-table th:nth-child(4){width:20%}
+    .month-work-table th:nth-child(5){width:10%;min-width:76px;text-align:center}
+    .month-work-table td.month-row-action-cell{text-align:center;white-space:nowrap}
+    .month-edit-btn{min-width:58px;height:30px;padding:0 10px;border-radius:8px;background:#e8f4f3;border-color:#b7d9d5;color:#126e69;font-weight:850}
+    .month-edit-btn:hover:not(:disabled){background:#168c87;border-color:#168c87;color:#fff}
+    .month-edit-btn:disabled{opacity:.45;cursor:not-allowed}
+    @media(max-width:430px){
+      .month-work-table th:nth-child(1){width:45%}
+      .month-work-table th:nth-child(3){width:19%}
+      .month-work-table th:nth-child(4){width:21%}
+      .month-work-table th:nth-child(5){width:15%;min-width:62px}
+      .month-edit-btn{min-width:52px;height:28px;padding:0 7px;font-size:11px}
+    }
+
   </style>
 </head>
 <body>
@@ -1762,9 +1781,11 @@ function renderMonthPage(){
   document.getElementById('monthOpenCount').textContent=`${open.length} 項`;
   document.getElementById('monthDoneCount').textContent=`${done.length} 項`;
   document.getElementById('monthDonePanel').hidden=!monthDoneOpen;document.getElementById('monthDoneToggle').setAttribute('aria-expanded',String(monthDoneOpen));document.querySelector('#monthDoneToggle .collapse-chevron').textContent=monthDoneOpen?'−':'＋';
-  const makeRows=items=>items.map(t=>{const derived=taskDerivedStatus(t),days=daysUntil(t.deadline),dateLabel=derived==='已逾期'?`<span class="overdue-text">${h(t.deadline||'—')}（逾期 ${Math.abs(days||0)} 天）</span>`:derived==='即將到期'?`<span class="due-text">${h(t.deadline||'—')}</span>`:h(t.deadline||'—');return `<tr><td><button class="task-title-link" type="button" onclick="openTaskDetail('${escapeJs(t.id)}')">${h(t.name||'未命名工作')}</button></td><td>${dateLabel}</td><td>${statusBadge(derived)}</td><td>${h(t.dept||'—')}<span class="task-owner-meta">${h(t.owner||'—')}</span></td></tr>`;}).join('');
-  document.getElementById('monthPageTable').innerHTML=`<thead><tr><th>工作事項</th><th>預定完成日期</th><th>狀態</th><th>負責單位／承辦人</th></tr></thead><tbody>${makeRows(open)||'<tr><td colspan="4" class="empty-cell">本月目前沒有待辦工作。</td></tr>'}</tbody>`;
-  document.getElementById('monthCompletedTable').innerHTML=`<thead><tr><th>工作事項</th><th>預定完成日期</th><th>狀態</th><th>負責單位／承辦人</th></tr></thead><tbody>${makeRows(done)||'<tr><td colspan="4" class="empty-cell">本月尚無已完成工作。</td></tr>'}</tbody>`;
+  const canEdit=routineWriteAllowed();
+  const makeRows=items=>items.map(t=>{const derived=taskDerivedStatus(t),days=daysUntil(t.deadline),dateLabel=derived==='已逾期'?`<span class="overdue-text">${h(t.deadline||'—')}（逾期 ${Math.abs(days||0)} 天）</span>`:derived==='即將到期'?`<span class="due-text">${h(t.deadline||'—')}</span>`:h(t.deadline||'—');return `<tr><td><button class="task-title-link" type="button" onclick="openTaskDetail('${escapeJs(t.id)}')">${h(t.name||'未命名工作')}</button></td><td>${dateLabel}</td><td>${statusBadge(derived)}</td><td>${h(t.dept||'—')}<span class="task-owner-meta">${h(t.owner||'—')}</span></td><td class="month-row-action-cell"><button class="btn small month-edit-btn" type="button" title="直接編輯這筆工作" ${canEdit?'':'disabled'} onclick="editTask('${escapeJs(t.id)}')">編輯</button></td></tr>`;}).join('');
+  const monthTableHead='<thead><tr><th>工作事項</th><th>預定完成日期</th><th>狀態</th><th>負責單位／承辦人</th><th class="month-row-action-head">操作</th></tr></thead>';
+  document.getElementById('monthPageTable').innerHTML=`${monthTableHead}<tbody>${makeRows(open)||'<tr><td colspan="5" class="empty-cell">本月目前沒有待辦工作。</td></tr>'}</tbody>`;
+  document.getElementById('monthCompletedTable').innerHTML=`${monthTableHead}<tbody>${makeRows(done)||'<tr><td colspan="5" class="empty-cell">本月尚無已完成工作。</td></tr>'}</tbody>`;
 }
 function toggleMonthDone(){monthDoneOpen=!monthDoneOpen;renderMonthPage();}
 function renderTaskTable(id,tasks){

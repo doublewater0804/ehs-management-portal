@@ -5,7 +5,7 @@ import {firebaseConfig,allowedEmail} from './config.js';
 import {pad,validISO,localDate,parseSmart,monthOccurrences,visibleEndDate} from './logic.js?v=R0.4';
 import {icsExport,icsImport} from './ics.js?v=R0.4';
 import {officeDay,officeYearSupported} from './holidays.js?v=R0.1';
-import {categoryColor,categoryTint,eventTimeText,eventStatusText,sortDayEvents,orderedCategories} from './display.js?v=R0.6';
+import {categoryColor,categoryTint,eventTimeText,sortDayEvents,orderedCategories} from './display.js?v=R0.6';
 import {assertNoteSize,collectLegacyNotes,noteMigrationPlan,monthLabel} from './shared-notes.js?v=R0.5';
 const $=id=>document.getElementById(id), now=localDate(), today=now, initialCategories=[{id:'meeting',name:'會議',color:'#2563eb',active:true},{id:'audit',name:'稽核',color:'#16a34a',active:true},{id:'training',name:'教育訓練',color:'#ea580c',active:true},{id:'other',name:'其他',color:'#9333ea',active:true}];
 let auth,db,user,events=[],categories=[...initialCategories],month=Number(now.slice(5,7))-1,year=Number(now.slice(0,4)),selected=now,filter=new Set(),unsubs=[],pendingImport=[],smartRows=[],notificationSettings={enabled:true,defaultReminder:'off'},expandedDate=null,eventDetailCurrent=null,editorOriginalEvent=null,isSavingEvent=false,calendarLoading=true;
@@ -75,6 +75,10 @@ async function saveEvent(ev,id,expectedOld=null){
  assertOnline();const normalized=validEvent({...ev});
  for(const key of ['id','createdAt','updatedAt','occurrenceDate','isOccurrence','occurrenceStart'])delete normalized[key];
  const old=id?(expectedOld||events.find(x=>x.id===id)):null;
+ // R0.6.2：狀態不再由介面管理；編輯不寫入狀態，歷史欄位原樣保留。
+ // 新增仍保留相容的預設值，ICS 與既有提醒程式無須變更。
+ if(id)delete normalized.status;
+ else if(!Object.prototype.hasOwnProperty.call(normalized,'status'))normalized.status='pending';
  if(id&&!old)throw Error('行程已不存在，請重新整理');
  const chosen=categories.find(c=>c.id===normalized.categoryId);
  if(!chosen||(!chosen.active&&(!id||old.categoryId!==chosen.id)))throw Error('請選擇目前啟用中的活動分類');
@@ -91,7 +95,9 @@ async function saveEvent(ev,id,expectedOld=null){
   if(!live.exists())throw Error('行程已不存在，請重新整理');
   if(eventFingerprint(live.data())!==eventFingerprint(old))throw Error('這筆行程已被其他使用者修改，為避免覆蓋資料，請關閉視窗並重新載入後再編輯。');
   tx.set(ref,payload,{merge:true});
-  tx.set(record,{eventId:ref.id,action:'update',before:snapshot(old),after:normalized,actor:user.email,at:serverTimestamp()});
+  const after={...normalized};
+  if(Object.prototype.hasOwnProperty.call(old,'status'))after.status=old.status;
+  tx.set(record,{eventId:ref.id,action:'update',before:snapshot(old),after,actor:user.email,at:serverTimestamp()});
  });
 }
 async function removeEvent(id,expectedOld=null){
@@ -174,12 +180,11 @@ function renderCalendar(){
   const visible=isExpanded?same:same.slice(0,4);
   visible.forEach(ev=>{
    const cat=category(ev),color=categoryColor(cat.color),time=eventTimeText(ev);
-   const pill=el('button',`eventPill ${ev.status==='completed'?'done':''} ${ev.status==='cancelled'?'cancel':''}`);pill.type='button';
+   const pill=el('button','eventPill');pill.type='button';
    pill.style.backgroundColor=categoryTint(color,0.88);pill.style.borderLeftColor=color;
    const meta=el('span','eventMeta');meta.append(el('span','eventCategoryLabel',cat.name),el('span','eventTime',time));
    const cross=crossDayLabel(ev);if(cross){const marker=el('span','eventCrossTag',cross==='跨日開始'?'起':'續');marker.title=cross;meta.append(marker);}
    if(ev.repeat&&ev.repeat!=='none'){const repeat=el('span','eventRepeatMark','↻');repeat.title=`重複：${ev.repeat==='daily'?'每天':ev.repeat==='weekly'?'每週':'每月'}`;meta.append(repeat);}
-   const status=el('span','eventStatusTag',eventStatusText(ev));meta.append(status);
    const title=el('span','eventTitle',ev.title);pill.append(meta,title);
    pill.title=[cat.name,time,ev.title,cross].filter(Boolean).join('｜');
    pill.addEventListener('click',e=>{e.stopPropagation();openEventDetails(ev)});cell.append(pill);
@@ -202,7 +207,7 @@ function renderDay(){
   const tag=el('span','detailCategory',cat.name);tag.style.borderColor=color;tag.style.backgroundColor=categoryTint(color,0.70);button.append(tag);
   button.append(el('span','detailTime',eventTimeText(ev)));
   const cross=crossDayLabel(ev);if(cross)button.append(el('span','detailCrossTag',cross));
-  button.append(el('span','detailEventTitle',ev.title),el('span','detailStatus',eventStatusText(ev)));
+  button.append(el('span','detailEventTitle',ev.title));
   if(ev.location)button.append(el('span','detailLocation',ev.location));
   button.addEventListener('click',()=>openEventDetails(ev));row.append(button);area.append(row);
  }
@@ -234,7 +239,6 @@ function openEventDetails(ev){
  appendDetailField(body,'備註',ev.description,'multiline');
  const repeat=ev.repeat&&ev.repeat!=='none'?`${ev.repeat==='daily'?'每天':ev.repeat==='weekly'?'每週':'每月'}${ev.repeatUntil?'，至 '+ev.repeatUntil:'，未設定截止日期'}`:'不重複';
  appendDetailField(body,'重複設定',repeat);
- appendDetailField(body,'狀態',eventStatusText(ev));
  $('eventDetailDialog').showModal();
 }
 function updateAllDayFields(){
@@ -271,7 +275,7 @@ function openEditor(ev=null,date=selected){
  form.elements.title.value=ev?.title||'';form.elements.startDate.value=ev?.startDate||date;
  form.elements.startTime.value=ev?.startTime||'';form.elements.endDate.value=ev?.endDate||'';form.elements.endTime.value=ev?.endTime||'';
  form.elements.location.value=ev?.location||'';form.elements.owner.value=ev?.owner||'';form.elements.description.value=ev?.description||'';
- form.elements.status.value=ev?.status||'pending';form.elements.reminder.value=ev?.reminder||notificationSettings.defaultReminder||'off';
+ form.elements.reminder.value=ev?.reminder||notificationSettings.defaultReminder||'off';
  form.elements.reminderMinutes.value=ev?.reminderMinutes??60;form.elements.repeat.value=ev?.repeat||'none';form.elements.repeatUntil.value=ev?.repeatUntil||'';form.elements.allDay.checked=!!ev?.allDay;
  let sel=form.elements.categoryId;sel.replaceChildren();const choices=categories.filter(c=>c.active||c.id===ev?.categoryId);
  for(let c of choices)sel.add(new Option(c.name+(c.active?'':'（停用）'),c.id));
@@ -282,7 +286,7 @@ function openEditor(ev=null,date=selected){
 }
 function editorPayload(){
  const f=$('editorForm').elements;
- return Object.fromEntries(['title','startDate','startTime','endDate','endTime','location','owner','description','status','reminder','reminderMinutes','categoryId','repeat','repeatUntil'].map(k=>[k,k==='startTime'||k==='endTime'?(normalizeTimeValue(f[k].value)??f[k].value):f[k].value.trim()]).concat([['allDay',f.allDay.checked]]));
+ return Object.fromEntries(['title','startDate','startTime','endDate','endTime','location','owner','description','reminder','reminderMinutes','categoryId','repeat','repeatUntil'].map(k=>[k,k==='startTime'||k==='endTime'?(normalizeTimeValue(f[k].value)??f[k].value):f[k].value.trim()]).concat([['allDay',f.allDay.checked]]));
 }
 $('editorForm').addEventListener('submit',async e=>{
  e.preventDefault();if(isSavingEvent)return;

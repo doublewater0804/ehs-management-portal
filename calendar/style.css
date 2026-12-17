@@ -224,3 +224,33 @@
 @keyframes calendarSpin{to{transform:rotate(360deg)}}
 #calendar[hidden]{display:none}
 @media(prefers-reduced-motion:reduce){.loadingSpinner{animation:none}}
+
+/* R0.6.1：共用備註移至新增及當日行程右側，月曆維持全寬。 */
+.dayWorkspace {
+  display: grid;
+  grid-template-columns: minmax(0, 62fr) minmax(0, 38fr);
+  gap: 16px;
+  align-items: stretch;
+  margin-bottom: 16px;
+}
+.daySchedule {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.dayWorkspace .panel { margin-bottom: 0; min-width: 0; }
+.daySchedule .detailPanel { flex: 1 1 auto; }
+.dayWorkspace .notesPanel { display: flex; flex-direction: column; }
+.dayWorkspace #sharedNote { flex: 1 1 auto; min-height: 150px; }
+.dayWorkspace .notesFooter { align-items: flex-start; }
+.dayWorkspace .noteActions { margin-left: auto; justify-content: flex-end; }
+@media (max-width: 960px) {
+  .dayWorkspace { grid-template-columns: minmax(0, 1fr); }
+  .dayWorkspace #sharedNote { flex: initial; min-height: 116px; }
+}
+@media (max-width: 520px) {
+  .dayWorkspace { gap: 10px; margin-bottom: 10px; }
+  .daySchedule { gap: 10px; }
+  .dayWorkspace .noteActions { margin-left: 0; }
+}

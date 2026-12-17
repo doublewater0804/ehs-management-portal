@@ -1,5 +1,5 @@
-<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#eaf3fb"><title>EHS 智慧行事曆 R0.6</title><link rel="stylesheet" href="./style.css?v=R0.6"></head><body>
-<header><div><h1>EHS 智慧行事曆 <small>R0.6</small></h1><p>月份行程管理 · 智慧文字解析 · Google 日曆 ICS</p></div><div class="topActions"><span id="cloudStatus" class="chip">尚未連線</span><button id="signIn" type="button">Google 登入</button><button id="signOut" hidden type="button">登出</button><a id="home" href="https://doublewater0804.github.io/ehs-management-portal/">🏠 EHS 首頁</a></div></header>
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#eaf3fb"><title>EHS 智慧行事曆 R0.6.1</title><link rel="stylesheet" href="./style.css?v=R0.6.1"></head><body>
+<header><div><h1>EHS 智慧行事曆 <small>R0.6.1</small></h1><p>月份行程管理 · 智慧文字解析 · Google 日曆 ICS</p></div><div class="topActions"><span id="cloudStatus" class="chip">尚未連線</span><button id="signIn" type="button">Google 登入</button><button id="signOut" hidden type="button">登出</button><a id="home" href="https://doublewater0804.github.io/ehs-management-portal/">🏠 EHS 首頁</a></div></header>
 <div id="notice" role="status" class="notice" hidden></div>
 <main>
 <section class="toolbar panel" aria-label="行事曆工具列">
@@ -9,20 +9,24 @@
   </div>
   <div class="toolbarSecondary"><div id="categories" class="categories" aria-label="活動分類篩選"></div><div class="toolbarTools"><button id="manageCategories" type="button">⚙ 分類管理</button><button id="manageNotifications" type="button">🔔 Discord 提醒設定</button></div></div>
 </section>
+<div class="dayWorkspace">
+<div class="daySchedule">
 <section class="panel addPanel" aria-label="新增行程">
   <h2>新增行程</h2>
   <div class="addActions"><button id="quickAdd" type="button" class="primary">✦ 智慧新增</button><button id="addToday" type="button">＋ 當日行程新增</button></div>
 </section>
 <section class="panel detailPanel" aria-label="當日行程"><h2 id="detailTitle">當日行程</h2><div id="detail"></div></section>
-<section class="panel calendarPanel" aria-label="月份行事曆">
-  <div class="calendarHeading"><h2 id="calendarHeading">月份行事曆</h2><div class="holidayLegend"><span><i class="legendDot holidayLegendDot"></i>國定假日／補假</span><span><i class="legendDot restLegendDot"></i>非上班日</span><span><i class="legendDot workLegendDot"></i>上班日</span></div></div>
-  <p id="holidayStatus" class="holidayStatus" aria-live="polite"></p>
-  <div class="weekdays"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div><div id="calendarLoading" class="calendarLoading" role="status"><span class="loadingSpinner" aria-hidden="true"></span><span>行事曆資料載入中…</span></div><div id="calendar" class="calendar" hidden></div>
-</section>
+</div>
 <section class="panel notesPanel" aria-label="全系統共用備註">
   <div class="notesHeading"><h2 id="notesTitle">備註</h2><span id="noteStatus" class="muted" role="status"></span></div>
   <textarea id="sharedNote" rows="5" placeholder="可輸入重要工作、提醒事項或補充說明……" aria-label="所有年度及月份共用備註" disabled></textarea>
   <div class="notesFooter"><span class="muted">所有年度與月份共用，須手動儲存；舊月份備註會保留於 Firebase。</span><div class="noteActions"><button id="mergeLegacyNotes" type="button" disabled>整合舊月份備註</button><button id="saveSharedNote" type="button" class="primary" disabled>儲存備註</button></div></div>
+</section>
+</div>
+<section class="panel calendarPanel" aria-label="月份行事曆">
+  <div class="calendarHeading"><h2 id="calendarHeading">月份行事曆</h2><div class="holidayLegend"><span><i class="legendDot holidayLegendDot"></i>國定假日／補假</span><span><i class="legendDot restLegendDot"></i>非上班日</span><span><i class="legendDot workLegendDot"></i>上班日</span></div></div>
+  <p id="holidayStatus" class="holidayStatus" aria-live="polite"></p>
+  <div class="weekdays"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div><div id="calendarLoading" class="calendarLoading" role="status"><span class="loadingSpinner" aria-hidden="true"></span><span>行事曆資料載入中…</span></div><div id="calendar" class="calendar" hidden></div>
 </section>
 </main>
 <dialog id="legacyNotesDialog"><div class="dialogBody"><h2>整合舊月份備註｜預覽</h2><p class="muted">只新增尚未整合的非空白月份內容，按年月排序；保留所有舊文件。正式寫入前將重新檢查，防止重複、覆蓋或並行修改。</p><div id="legacyNotesSummary" role="status"></div><div id="legacyNotesRows" class="legacyNotesRows"></div><div class="actions"><button type="button" class="closeDialog">取消</button><button type="button" id="confirmLegacyMerge" class="primary" disabled>確認整合至共用備註</button></div></div></dialog>

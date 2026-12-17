@@ -1,4 +1,4 @@
-// R0.5.1：純前端顯示輔助，不讀寫 Firestore；排序只作用於當日清單。
+// R0.6：純前端顯示輔助，不讀寫 Firestore；依既有 createdAt 呈現原始新增順序。
 const STATUS_TEXT = Object.freeze({
   pending: '待辦', completed: '已完成', cancelled: '已取消', postponed: '已延期'
 });
@@ -21,12 +21,11 @@ export function categoryTint(raw, whiteWeight = 0.85) {
 }
 
 export function eventTimeText(event) {
-  // 未指定開始時間時不產生「未定時間」；原本明確的全天活動仍顯示「全天」。
+  // 全系統使用 24 小時制；跨日延續日不重複顯示起始日時間。
   if (event.allDay) return '全天';
-  // 跨日延續到後續日期時，不把第一天的開始時刻誤當成當天的開始時間。
   if (event.occurrenceStart && event.occurrenceDate &&
       event.occurrenceStart !== event.occurrenceDate) return '';
-  return event.startTime || '';
+  return event.startTime || '未設定時間';
 }
 
 export function eventStatusText(event) {
@@ -48,25 +47,31 @@ export function orderedCategories(categories) {
   return sorted;
 }
 
-// 第一層：分類管理順序；第二層：同分類有時間者早到晚，無時間者最後。
-// 分類管理以既有 categories 陣列顯示，未新增 order 欄位或 Firebase 排序寫入。
-export function sortDayEvents(items, categories) {
-  const order = new Map(orderedCategories(categories).map((c, i) => [c.id, i]));
-  return [...items].sort((a, b) => {
-    const ar = order.has(a.categoryId) ? order.get(a.categoryId) : Number.MAX_SAFE_INTEGER;
-    const br = order.has(b.categoryId) ? order.get(b.categoryId) : Number.MAX_SAFE_INTEGER;
-    if (ar !== br) return ar - br;
-    if (ar === Number.MAX_SAFE_INTEGER) {
-      const unknown = String(a.categoryId || '').localeCompare(String(b.categoryId || ''), 'zh-Hant');
-      if (unknown) return unknown;
-    }
-    const aTime = eventTimeText(a), bTime = eventTimeText(b);
-    // 「全天」與真正的 HH:MM 分開看待；延續日的原始開始時間不可用於當日排序。
-    const aHasTime = /^\d{2}:\d{2}$/.test(aTime), bHasTime = /^\d{2}:\d{2}$/.test(bTime);
-    if (aHasTime !== bHasTime) return aHasTime ? -1 : 1;
-    if (aHasTime && bHasTime && aTime !== bTime)
-      return aTime.localeCompare(bTime);
-    const title = String(a.title || '').localeCompare(String(b.title || ''), 'zh-Hant');
-    return title || String(a.id || '').localeCompare(String(b.id || ''), 'zh-Hant');
-  });
+// 當日清單及月曆格均維持原始新增順序；優先使用既有 createdAt，
+// 舊資料若沒有 createdAt，則保留目前載入順序，不寫入任何排序欄位。
+function createdStamp(event) {
+  const value = event?.createdAt;
+  if (value && Number.isFinite(value.seconds) && Number.isFinite(value.nanoseconds))
+    return { seconds: value.seconds, nanoseconds: value.nanoseconds };
+  if (value && typeof value.toMillis === 'function')
+    return { seconds: Math.floor(value.toMillis() / 1000), nanoseconds: 0 };
+  if (value instanceof Date)
+    return { seconds: Math.floor(value.getTime() / 1000), nanoseconds: (value.getTime() % 1000) * 1e6 };
+  if (typeof value === 'number' && Number.isFinite(value))
+    return { seconds: Math.floor(value / 1000), nanoseconds: (value % 1000) * 1e6 };
+  return null;
+}
+
+export function sortDayEvents(items) {
+  return items.map((event, index) => ({ event, index, created: createdStamp(event) }))
+    .sort((a, b) => {
+      if (a.created !== null && b.created !== null) {
+        if (a.created.seconds !== b.created.seconds) return a.created.seconds - b.created.seconds;
+        if (a.created.nanoseconds !== b.created.nanoseconds) return a.created.nanoseconds - b.created.nanoseconds;
+      }
+      if (a.created !== null && b.created === null) return -1;
+      if (a.created === null && b.created !== null) return 1;
+      return a.index - b.index;
+    })
+    .map(item => item.event);
 }

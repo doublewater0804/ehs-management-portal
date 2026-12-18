@@ -23,7 +23,7 @@
 .holidayLegend span{display:inline-flex;gap:5px;align-items:center}
 .legendDot{width:13px;height:13px;border:1px solid #cbd5e1;border-radius:4px;display:inline-block}
 .holidayLegendDot{background:#fde6e6;border-color:#efb3b3}
-.restLegendDot{background:#e9eff6;border-color:#d1dce8}
+.restLegendDot{background:#fff0f0;border-color:#efc4c4}
 .workLegendDot{background:#fff}
 .holidayStatus{color:#617990;font-size:12px;margin:6px 3px 7px}
 .day.office-holiday{background:#fde6e6}
@@ -250,3 +250,14 @@
   .daySchedule { gap: 10px; }
   .dayWorkspace .noteActions { margin-left: 0; }
 }
+
+
+/* R0.6.3｜非上班日（週末及休假日）統一淡紅底；補班日維持白底。 */
+.day.weekend:not(.office-work),
+.day.office-rest{background:#fff0f0}
+.day.weekend:not(.office-work):hover,
+.day.office-rest:hover{background:#f9dddd}
+.day.office-work{background:#fff}
+.day.office-holiday{background:#fff0f0}
+/* 今天的淡藍底僅套用一般上班日，避免覆蓋週末、休假日及補班日底色。 */
+.day.today:not(.office-holiday):not(.weekend):not(.office-rest):not(.office-work){background:#edf6ff}

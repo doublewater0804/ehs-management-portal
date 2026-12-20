@@ -5,7 +5,7 @@
   <meta name="theme-color" content="#20364d">
   <script>if(new URLSearchParams(location.search).get("embedded")==="1")document.documentElement.classList.add("embedded");</script>
   <title>主管交辦布告欄｜安衛環工作管理</title>
-  <link rel="stylesheet" href="styles.css?v=R0.6">
+  <link rel="stylesheet" href="styles.css?v=R0.6.3">
 </head>
 <body>
   <header class="topbar">
@@ -17,7 +17,7 @@
     <section id="login-panel" class="panel auth-panel" hidden><h2>管理員登入</h2><p>本布告欄沿用 EHS 管理入口網站 Google 帳號登入及單一管理員權限。</p><button id="login-btn">使用 Google 帳號登入</button> <button type="button" id="logout-denied" class="outline" hidden>登出目前帳號</button><p id="login-error" class="error"></p></section>
     <section id="embedded-access" class="embedded-access" hidden role="status">請先於安衛環大小事及例行工作 Dashboard 完成 Google 登入。主管交辦布告欄仍僅限原指定管理員帳號存取。</section>
     <div id="workspace" hidden>
-      <div class="headline"><h1>主管交辦布告欄 <small class="version-tag">R0.5</small> <span id="record-total" class="record-total" aria-label="未封存指示總筆數" aria-live="polite">0 筆</span></h1><div class="headline-actions"><button type="button" id="refresh-btn" class="outline">重新整理</button><button type="button" id="logout-btn" class="outline">登出</button></div></div>
+      <div class="headline"><h1>主管交辦布告欄 <small class="version-tag">R0.6.3</small> <span id="record-total" class="record-total" aria-label="未封存指示總筆數" aria-live="polite">0 筆</span></h1><div class="headline-actions"><button type="button" id="refresh-btn" class="outline">重新整理</button><button type="button" id="logout-btn" class="outline">登出</button></div></div>
       <div id="demo-warning" class="demo-banner" hidden>本機示範模式：資料僅保存於此瀏覽器，與正式 Firestore 完全隔離。示範資料不能當成正式紀錄。</div>
       <div class="function-toolbar"><button type="button" id="add-record">＋ 新增指示</button>
       <div class="tabs" role="tablist" aria-label="主管交辦功能">
@@ -77,11 +77,11 @@
     <div id="edit-fields"></div>
     <div class="dialog-actions"><button type="button" class="outline" id="cancel-edit">取消</button><button type="submit" id="save-edit">儲存</button></div>
   </form></dialog>
-  <dialog id="detail-dialog" class="detail-dialog side-drawer-dialog" aria-labelledby="detail-title">
-    <div class="side-drawer-head"><div><span class="drawer-eyebrow">主管交辦紀錄</span><h2 id="detail-title">主管指示詳情</h2></div><button id="detail-close" type="button" class="outline" aria-label="關閉">×</button></div>
+  <dialog id="detail-dialog" class="detail-dialog detail-modal" aria-labelledby="detail-title">
+    <div class="detail-modal-head"><div><span class="drawer-eyebrow">主管交辦紀錄</span><h2 id="detail-title">主管指示詳情</h2></div><button id="detail-close" type="button" class="outline" aria-label="關閉">×</button></div>
     <div class="detail-tabs"><button type="button" id="detail-tab-info" class="selected">詳細資料</button><button type="button" id="detail-tab-history">修改歷程</button></div>
-    <div class="side-drawer-body"><div id="detail-content"></div><div id="history-content-panel" hidden></div></div>
-    <div class="dialog-actions side-drawer-actions"><button id="detail-archive" type="button" class="outline">封存</button><button id="detail-delete" type="button" class="outline danger">刪除</button><button id="detail-edit" type="button">修改</button></div>
+    <div class="detail-modal-body"><div id="detail-content"></div><div id="history-content-panel" hidden></div></div>
+    <div class="dialog-actions detail-modal-actions"><button id="detail-archive" type="button" class="outline">封存</button><button id="detail-delete" type="button" class="outline danger">刪除</button><button id="detail-edit" type="button">修改</button></div>
   </dialog>
   <dialog id="delete-dialog" class="delete-dialog" aria-labelledby="delete-title">
     <h2 id="delete-title">確認永久刪除主管指示</h2>

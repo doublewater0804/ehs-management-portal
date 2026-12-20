@@ -55,60 +55,27 @@
     api.verifyAdmin=async()=>{if(!api.isAdminUser()) throw new Error('請使用已驗證的 EHS 管理者 Google 帳號登入。');};
     api.currentUser=()=>auth.currentUser;
 
-    async function readCollection(name){
-      const s=await db.collection(root).doc(name).collection('items').get();
-      return s.docs.map(d=>({id:d.id,...d.data()}));
-    }
-    api.loadAll=async()=>{
-      const metaSnap=await db.collection(root).doc('meta').get();
-      const [staff,nodes,versions,changes]=await Promise.all([
-        readCollection('staff'),readCollection('nodes'),readCollection('versions'),readCollection('changes')
-      ]);
-      return {meta:metaSnap.exists?metaSnap.data():null,staff,nodes,versions,changes};
-    };
-    api.initializeData=async({meta,staff,nodes,versions})=>{
-      await api.verifyAdmin();
-      const metaRef=db.collection(root).doc('meta');
-      const existing=await metaRef.get();
-      if(existing.exists) throw new Error('雲端資料已存在，不可重複初始化。');
-      const b=db.batch();
-      b.set(metaRef,{...meta,createdAt:firebase.firestore.FieldValue.serverTimestamp(),updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
-      staff.forEach(x=>b.set(db.collection(root).doc('staff').collection('items').doc(x.id),x));
-      nodes.forEach(x=>b.set(db.collection(root).doc('nodes').collection('items').doc(x.id),x));
-      versions.forEach(x=>b.set(db.collection(root).doc('versions').collection('items').doc(x.id),x));
-      await b.commit();
-    };
-    api.saveStaff=async(item,change)=>{
-      await api.verifyAdmin(); const b=db.batch();
-      b.set(db.collection(root).doc('staff').collection('items').doc(item.id),{...item,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
-      if(change)b.set(db.collection(root).doc('changes').collection('items').doc(change.id),{...change,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
-      b.set(db.collection(root).doc('meta'),{hasDraft:true,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
-      await b.commit();
-    };
-    api.bulkImport=async({upserts,changes})=>{
-      await api.verifyAdmin(); const b=db.batch();
-      upserts.forEach(x=>b.set(db.collection(root).doc('staff').collection('items').doc(x.id),{...x,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true}));
-      changes.forEach(c=>b.set(db.collection(root).doc('changes').collection('items').doc(c.id),{...c,createdAt:firebase.firestore.FieldValue.serverTimestamp()}));
-      b.set(db.collection(root).doc('meta'),{hasDraft:true,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
-      await b.commit();
-    };
-    api.saveStaffing=async(nodes)=>{
-      await api.verifyAdmin(); const b=db.batch();
-      nodes.forEach(n=>b.set(db.collection(root).doc('nodes').collection('items').doc(n.id),n,{merge:true}));
-      b.set(db.collection(root).doc('meta'),{hasDraft:true,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
-      await b.commit();
-    };
-    api.publishVersion=async(version,pendingChanges,staffSnapshot)=>{
-      await api.verifyAdmin(); const b=db.batch();
-      const v={...version,changeCount:pendingChanges.length,changes:pendingChanges,snapshot:staffSnapshot,createdAt:firebase.firestore.FieldValue.serverTimestamp()};
-      b.set(db.collection(root).doc('versions').collection('items').doc(version.version),v);
-      pendingChanges.forEach(c=>b.set(db.collection(root).doc('changes').collection('items').doc(c.id),{...c,publishedVersion:version.version,publishedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true}));
-      b.set(db.collection(root).doc('meta'),{version:version.version,revisionDate:version.revisionDate,hasDraft:false,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
-      await b.commit();
-    };
-  }catch(e){
-    console.error('Firebase 初始化失敗',e);
-    api.available=false;
-    api.initError=e && e.message ? e.message : 'Firebase 初始化失敗。';
-  }
+    // Exact legacy hierarchy. New draft docs do not alter legacy documents before publishing.
+    const col=name=>db.collection(root).doc(name).collection('items');
+    const metaRef=db.collection(root).doc('meta');
+    const drafts=()=>col('layoutDrafts');
+    const token=m=>String(m?.version||'')+'|'+(m?.updatedAt?.toMillis?.()??m?.updatedAt??'');
+    const plain=v=>JSON.parse(JSON.stringify(v,(k,x)=>x===undefined?null:x));
+    const cleanStaff=item=>{let {legacyReadOnlyHydration,...s}=item;return plain(s);};
+    const writeableStaff=item=>Object.fromEntries(['id','name','title','unit','business','jurisdiction','targetRole','supervisorRole','education','joinMonth','level','employeeType','status','nodeId','version','pdfSlotId','profileSchemaVersion','layoutDirty','previousPlacementProfileId','orgProfileId','orgSlotNode','orgPending','orgOrder','orgForceOther'].filter(k=>Object.hasOwn(item,k)).map(k=>[k,item[k]]));
+    async function readCollection(name){const v=await col(name).get({source:"server"});return v.docs.map(d=>({...d.data(),id:d.id}));}
+    api.loadAll=async()=>{await api.verifyAdmin();const ms=await metaRef.get({source:"server"});const [staff,nodes,versions,changes,ds]=await Promise.all(['staff','nodes','versions','changes','layoutDrafts'].map(readCollection));const meta=ms.exists?ms.data():null;const verify=await metaRef.get({source:"server"});if(token(verify.exists?verify.data():null)!==token(meta))throw Error('讀取期間正式資料已異動，請重新整理再試。');return {meta,staff,nodes,versions,changes,drafts:ds,baseToken:token(meta)};};
+    api.saveDraft=async draft=>{await api.verifyAdmin();if(!draft.id||!draft.name)throw Error('草稿識別碼及名稱不可為空');const ref=drafts().doc(draft.id);return db.runTransaction(async tx=>{const [ms,ds]=await Promise.all([tx.get(metaRef),tx.get(ref)]);if(!ms.exists)throw Error('雲端正式資料不存在，已停止寫入。');if(token(ms.data())!==draft.baseToken)throw Error('正式資料已更新；請備份本草稿後自最新版另建草稿。');const prior=ds.exists?ds.data():null;if(prior?.publishedVersion)throw Error('此草稿已發布，不可覆蓋');if((prior?.rev||0)!==(draft.rev||0))throw Error('此草稿已有較新的雲端版本，請重新載入。');const next={...plain(draft),rev:(draft.rev||0)+1,updatedAt:firebase.firestore.FieldValue.serverTimestamp()};tx.set(ref,next);return next.rev;});};
+    api.deleteDraft=async d=>{await api.verifyAdmin();await db.runTransaction(async tx=>{const ref=drafts().doc(d.id),snap=await tx.get(ref);if(!snap.exists)return;const old=snap.data();if(old.publishedVersion||old.rev!==d.rev)throw Error('草稿已更新或發布，取消刪除。');tx.delete(ref);});};
+    api.publish=async({draft,version,changes})=>{await api.verifyAdmin();let snap=draft.snapshot;if(!snap||!Array.isArray(snap.staff)||!Array.isArray(snap.nodes))throw Error('草稿資料不完整');if(!/^R\d+$/.test(version.version))throw Error('版次格式錯誤');let ids=snap.staff.map(a=>a.id);if(new Set(ids).size!==ids.length||ids.some(id=>!id||id.includes('/')))throw Error('人員識別碼不合法');let dr=drafts().doc(draft.id),vr=col('versions').doc(version.version);
+      await db.runTransaction(async tx=>{
+       const [mr,dd,vd]=await Promise.all([tx.get(metaRef),tx.get(dr),tx.get(vr)]);if(!mr.exists||token(mr.data())!==draft.baseToken)throw Error('正式資料已變更，禁止以舊草稿覆寫。');if(!dd.exists||dd.data().rev!==draft.rev||dd.data().publishedVersion)throw Error('草稿已更新或發布。請重新載入。');if(vd.exists)throw Error('版次已存在，禁止覆寫。');snap=dd.data().snapshot;if(!snap||!Array.isArray(snap.staff)||!Array.isArray(snap.nodes))throw Error('已儲存草稿不完整');let savedIds=snap.staff.map(x=>x.id);if(new Set(savedIds).size!==savedIds.length||savedIds.some(id=>!id||id.includes('/')))throw Error('已儲存草稿的人員識別碼有誤');
+       const n=Number(String(mr.data().version).replace(/\D/g,''));if(version.version!=='R'+(n+1))throw Error('版次與現行版次不符');if(snap.staff.length+snap.nodes.length+changes.length+4>490)throw Error('資料量超出單一交易上限，安全停止發布。');
+       let stamp=firebase.firestore.FieldValue.serverTimestamp();const clean=snap.staff.map(p=>({...cleanStaff(p),version:version.version}));const orgLayout=plain(snap.layout||{}),orgUnits=plain(snap.orgUnits||{}),newMeta={version:version.version,revisionDate:version.revisionDate,hasDraft:false,pdfStaffingPlan:plain(snap.meta.pdfStaffingPlan||{}),pdfTopSummary:plain(snap.meta.pdfTopSummary||{}),approvalDate:snap.meta.approvalDate||'',orgLayout,orgUnits,updatedAt:stamp};
+       for(const s of clean)tx.set(col('staff').doc(s.id),{...writeableStaff(s),updatedAt:stamp},{merge:true}); // Legacy node documents are not overwritten; organization overrides live in meta.orgUnits.
+       for(const c of changes)tx.set(col('changes').doc(c.id),{...plain(c),publishedVersion:version.version,publishedAt:stamp},{merge:true});
+       tx.set(vr,{...version,changeCount:changes.length,changes:plain(changes),snapshot:clean,staffingSnapshot:newMeta.pdfStaffingPlan,topSummarySnapshot:newMeta.pdfTopSummary,approvalDateSnapshot:newMeta.approvalDate,orgLayout,orgUnits,nodeSnapshot:plain(snap.nodes),createdAt:stamp});
+       tx.set(metaRef,newMeta,{merge:true});tx.set(dr,{publishedVersion:version.version,publishedAt:stamp},{merge:true});
+      });};
+  }catch(e){console.error('Firebase 初始化失敗',e);api.initError=e?.message||'Firebase 初始化失敗。';api.available=false;}
 })();

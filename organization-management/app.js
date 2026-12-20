@@ -1,206 +1,124 @@
-const {initialMeta,staff:seedStaff,nodes:seedNodes,initialVersions}=window.EHS_ORG_SEED;
-
-const $=id=>document.getElementById(id);
-const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmtDate=s=>s?String(s).replaceAll('-','/'):'-';
-const zhDate=s=>{if(!s)return '';const [y,m,d]=s.split('-').map(Number);return `${y}年${m}月${d}日`;};
-const uid=()=>crypto.randomUUID();
-let state={meta:null,staff:[],nodes:[],versions:[],changes:[],importPlan:null};
-let isAdmin=false;
-let cloudLoadState='seed';
-let cloud=null;
-
-function toast(msg){const el=$('toast');el.textContent=msg;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,2800);}
-function setCloudStatus(text,type=''){const e=$('cloud-status');e.textContent=text;e.className=`status-chip ${type}`;}
-function activeStaff(){return state.staff.filter(x=>x.status==='active');}
-function pendingChanges(){return state.changes.filter(c=>!c.publishedVersion).sort((a,b)=>(b.at||'').localeCompare(a.at||''));}
-function nodeById(id){return state.nodes.find(n=>n.id===id);}
-function nextVersion(v){const n=Number(String(v||'R0').replace(/\D/g,''))||0;return `R${n+1}`;}
-function cloneSeed(v){return JSON.parse(JSON.stringify(v));}
-async function ensureCloud(){
-  if(cloud) return cloud;
-  const c=window.EHSCloud;
-  if(c && c.available){cloud=c;return c;}
-  throw new Error((c && c.initError) || 'Firebase SDK 未載入；目前使用本機預覽。');
+'use strict';
+(()=>{
+const M=OrgModel,C=OrgChart,X=OrgExcel,$=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let actual=false,raw=null,official=M.demo(),working=M.demo(),drafts=[],draft=null,state=official,mode='person',view='official',history=[],future=[],selectedStaff='',selectedBox='',dirty=false,zoom=1,activeTab='chart',movePlan=null,currentLayout=null,drag=null,busy=false,authEpoch=0;
+const copy=M.clone,throttle=fn=>{let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>fn(...a),100)}};
+const status=(s,type='')=>{$('cloud-status').textContent=s;$('cloud-status').className='status-chip '+type};
+function toast(s){$('toast').textContent=s;$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,3200);}
+function err(e){alert(e?.message||String(e));}
+const isDraft=()=>view==='draft'&&!!draft,canEdit=()=>isDraft()&&!busy,authEdit=()=>actual&&canEdit();
+function requireDraft(){if(busy){toast('正在儲存或發布，請稍候。');return false;}if(!isDraft()){toast('請先建立或切換至配置草稿。正式版不可直接修改。');return false;}return true;}
+function displayForName(id){return state.staff.find(a=>a.id===id)?.name||'';}
+function currentSnapshot(){return M.snapshot(state);}
+function saveUndo(){history.push(currentSnapshot());if(history.length>50)history.shift();future=[];}
+function apply(next,note){if(!requireDraft())return;saveUndo();state=next;state.demo=!actual;if(note){state.changes??=[];state.changes.push({id:M.uid(),name:note.name||'組織配置',type:note.type||'配置異動',diffs:note.diffs||[],note:note.note||'',at:new Date().toISOString()});}dirty=true;renderAll();}
+function undo(){if(!canEdit()||!history.length)return;future.push(currentSnapshot());state=history.pop();state.demo=!actual;dirty=true;renderAll();}
+function redo(){if(!canEdit()||!future.length)return;history.push(currentSnapshot());state=future.pop();state.demo=!actual;dirty=true;renderAll();}
+function allowLeave(){return !dirty||confirm('配置草稿尚未儲存，確定切換並捨棄未儲存內容？');}
+function selectView(which,id){if(busy)return;if(which==='draft'&&!id)id=drafts.find(x=>!x.publishedVersion)?.id;if(which==='draft'&&!id){newDraft();return;}if(view===which&&(which!=='draft'||draft?.id===id))return;if(!allowLeave()){$('draft-select').value=draft?.id||'';return;}view=which;draft=which==='draft'?drafts.find(x=>x.id===id):null;if(which==='draft'&&!draft){view='official';}state=view==='draft'?copy(draft.snapshot):copy(official);state.demo=!actual;dirty=false;history=[];future=[];selectedStaff='';selectedBox='';renderAll();}
+function newDraft(){if(busy)return;if(!allowLeave())return;const name=prompt('輸入配置草稿名稱','人力配置方案 '+(drafts.length+1));if(name===null||!name.trim())return;draft={id:M.uid(),name:name.trim().slice(0,60),rev:0,baseToken:raw?.baseToken||'demo',baseVersion:working.meta.version,snapshot:M.snapshot(working)};drafts.push(draft);view='draft';state=copy(draft.snapshot);state.demo=!actual;dirty=true;history=[];future=[];selectedStaff='';selectedBox='';renderAll();}
+async function saveDraft(inPublish=false){if(!isDraft()||(busy&&!inPublish))return false;if(actual&&!raw?.meta){alert('雲端正式資料尚不存在；已禁止初始化或寫入。');return false;}let snapshot=currentSnapshot(),next={...draft,snapshot},epoch=authEpoch,id=draft.id;
+ if(!inPublish){busy=true;renderAll();}try{if(actual){let rev=await EHSCloud.saveDraft(next);next.rev=rev;}else next.rev=(draft.rev||0)+1;if(epoch!==authEpoch||draft?.id!==id)throw Error('登入狀態或草稿已改變');draft=next;drafts=drafts.map(d=>d.id===draft.id?draft:d);dirty=false;toast(actual?'配置草稿已儲存至雲端':'匿名示意草稿已儲存於本次頁面');return true;}finally{if(!inPublish&&epoch===authEpoch){busy=false;renderAll();}}}
+async function delDraft(){if(busy)return;if(!draft||!confirm('確定刪除此配置草稿？正式版不會受到影響。'))return;try{if(actual&&draft.rev)await EHSCloud.deleteDraft(draft);drafts=drafts.filter(d=>d.id!==draft.id);dirty=false;selectView('official');toast('草稿已刪除');}catch(e){err(e);}}
+function nextVersion(v){return 'R'+(Number(String(v).match(/\d+/)?.[0]||41)+1);}
+function showPublish(){if(!requireDraft())return;if(!actual){alert('目前是匿名試操作，請登入後才能發布正式新版。');return;}if(raw?.meta==null){alert('雲端無正式資料，禁止直接發布。');return;}if((raw.staff||[]).some(a=>!state.staff.some(b=>b.id===a.id))){alert('草稿缺少既有人員識別碼，為保護正式資料停止發布。');return;}const check=M.layout(state);if(check.warnings.length){alert('目前尚有 '+check.warnings.length+' 條連接線需處理，請調整位置再發布。');return;}if(check.unassigned.length&&!confirm('仍有 '+check.unassigned.length+' 位在職人員待配置，確定以此草稿發布？'))return;$('publish-current-version').textContent=raw.meta.version;$('publish-next-version').textContent=nextVersion(raw.meta.version);const f=$('publish-form');f.elements.date.value=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Taipei'});f.elements.summary.value='組織／人員配置異動';$('publish-changes').textContent='配置草稿：'+draft.name+'；在職 '+state.staff.filter(M.active).length+' 人；異動 '+state.changes.length+' 筆。';$('publish-dialog').showModal();}
+$('confirm-publish').onclick=async e=>{e.preventDefault();let f=$('publish-form');if(!f.reportValidity())return;if(!confirm('確認發布正式新版？現有歷史版本將保留。'))return;e.target.disabled=true;busy=true;renderAll();try{if(!await saveDraft(true))return;let version={version:$('publish-next-version').textContent,revisionDate:f.elements.date.value,summary:f.elements.summary.value.trim(),draftName:draft.name};let changes=[...(state.changes||[])].filter(c=>!c.publishedVersion);if(!changes.length)changes.push({id:M.uid(),name:'組織配置',type:'發布',diffs:[],note:'配置草稿 '+draft.name,at:new Date().toISOString()});await EHSCloud.publish({draft,version,changes});$('publish-dialog').close();dirty=false;await loadCloud();toast('已發布 '+version.version);}catch(e){err(e);}finally{busy=false;e.target.disabled=false;renderAll();}};
+function selectOption(el,arr,first='全部'){let prev=el.value;el.innerHTML='<option value="">'+esc(first)+'</option>'+arr.map(v=>'<option>'+esc(v)+'</option>').join('');if(arr.includes(prev))el.value=prev;}
+function uniq(arr){return [...new Set(arr.filter(Boolean))].sort((a,b)=>String(a).localeCompare(b,'zh-Hant'));}
+function renderToolbar(){document.body.classList.toggle('admin-mode',actual);
+ const ds=drafts.filter(d=>!d.publishedVersion);$('draft-select').innerHTML='<option value="">選擇草稿</option>'+ds.map(d=>'<option value="'+esc(d.id)+'">'+esc(d.name)+'</option>').join('');$('draft-select').value=draft?.id||'';
+ $('view-official').className=view==='official'?'primary':'quiet';$('view-draft').className=view==='draft'?'primary':'quiet';$('person-mode').className=mode==='person'?'primary':'quiet';$('layout-mode').className=mode==='layout'?'primary':'quiet';
+ $('view-state').textContent=(actual?'':'匿名示意・不含真實個資｜')+(view==='official'?'正式版（唯讀）':draft?.name+(dirty?'｜尚未儲存':'｜已儲存'))+(actual&&raw?.meta?.hasDraft&&!raw.versions?.find(v=>v.version===raw.meta.version&&Array.isArray(v.snapshot))?'｜舊版未有完整正式快照，以現有資料唯讀呈現':'');
+ $('delete-draft').hidden=!isDraft();for(const id of ['view-official','view-draft','new-draft','draft-select','delete-draft'])$(id).disabled=busy;for(const id of ['save-draft','auto-layout','lock-position','units-manage'])$(id).disabled=!canEdit();$('publish-draft').disabled=!authEdit();$('publish-version').disabled=!authEdit();$('undo').disabled=!canEdit()||!history.length;$('redo').disabled=!canEdit()||!future.length;
+ document.querySelectorAll('[data-admin-only]').forEach(el=>el.hidden=!actual);
+ $('save-staffing').disabled=!authEdit();$('draft-badge').hidden=!isDraft();$('draft-badge').textContent='配置草稿';$('current-version').textContent=official.meta.version||'—';$('revision-date').textContent=official.meta.revisionDate||'—';
 }
-function cloudErrorText(err){
-  const code=err?.code||'';
-  if(code==='auth/unauthorized-domain') return '目前網域未加入 Firebase Authentication 授權網域。';
-  if(code==='auth/popup-blocked') return '瀏覽器封鎖登入視窗，系統將改用重新導向登入。';
-  if(code==='auth/popup-closed-by-user') return 'Google 登入視窗已關閉。';
-  return err?.message||'Firebase 服務載入失敗。';
-}
-function useSeedPreview(){state={meta:cloneSeed(initialMeta),staff:cloneSeed(seedStaff),nodes:cloneSeed(seedNodes),versions:cloneSeed(initialVersions),changes:[],importPlan:null};renderAll();}
-function applyAdminUi(){document.querySelectorAll('[data-admin-only]').forEach(el=>el.hidden=!isAdmin);document.body.classList.toggle('admin-mode',isAdmin);}
-function requireAdmin(){if(!isAdmin){toast('請先使用右上角 Google 管理者帳號登入。');return false;}return true;}
-
-function setTab(name){document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));document.querySelectorAll('.tab-panel').forEach(p=>p.hidden=p.id!==`tab-${name}`);if(name==='chart')renderChart();if(name==='staff')renderStaff();if(name==='versions')renderVersions();if(name==='staffing')renderStaffing();}
-document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)setTab(b.dataset.tab);});
-
-function renderAll(){
-  $('current-version').textContent=state.meta.version;
-  $('revision-date').textContent=fmtDate(state.meta.revisionDate);
-  $('chart-revision-date').textContent=zhDate(state.meta.revisionDate);
-  $('draft-badge').hidden=!pendingChanges().length;
-  fillFilters(); fillNodeSelect(); renderChart(); renderStaff(); renderVersions(); renderStaffing();
-}
-
-function fillFilters(){
-  const fill=(id,vals)=>{const cur=$(id).value;$(id).innerHTML='<option value="">全部</option>'+[...new Set(vals.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-Hant')).map(v=>`<option>${esc(v)}</option>`).join('');$(id).value=cur;};
-  fill('filter-unit',state.staff.map(x=>x.unit));fill('filter-title',state.staff.map(x=>x.title));fill('filter-level',state.staff.map(x=>x.level));
-}
-function fillNodeSelect(){$('form-node').innerHTML=state.nodes.slice().sort((a,b)=>a.label.localeCompare(b.label,'zh-Hant')).map(n=>`<option value="${esc(n.id)}">${esc(n.label.replaceAll('\n',' '))}</option>`).join('');}
-
+function chartWidth(){let el=$('chart-scroll'),page=$('org-page'),base=Math.max(300,el.clientWidth-24);page.style.width=Math.round(base*zoom)+'px';$('zoom-label').textContent=Math.round(zoom*100)+'%';}
 function renderChart(){
-  if(!state.meta)return;
-  const people=activeStaff();
-  const lines=[];
-  for(const n of state.nodes){if(!n.parent)continue;const p=nodeById(n.parent);if(!p)continue;const x1=p.x+p.w/2,y1=p.y+p.h,x2=n.x+n.w/2,y2=n.y;const mid=(y1+y2)/2;lines.push(`<path d="M${x1},${y1} V${mid} H${x2} V${y2}" fill="none" stroke="#333" stroke-width="1.2"/>`);}
-  $('org-lines').innerHTML=lines.join('');
-  $('org-nodes').innerHTML=state.nodes.map(n=>{
-    const ps=people.filter(s=>s.nodeId===n.id); const actual=ps.length; const vacancy=actual===0;
-    let body='';
-    if(ps.length<=1){const s=ps[0];body=`<div class="node-title">${esc(n.label).replaceAll('\n','<br>')}</div><div class="count">計${n.headcount??0}人(${actual})</div>${s?`<div class="staff-name">${esc(s.name)}</div><div>${esc(s.title)}</div><div class="join">${esc(s.joinMonth)}</div>`:''}`;}
-    else{body=`<div class="node-title">${esc(n.label).replaceAll('\n','<br>')}</div><div class="count">計${n.headcount??0}人(${actual})</div>`+ps.map(s=>`<div class="person-block"><b>${esc(s.name)}</b><br>${esc(s.title)}<br><span class="join">${esc(s.joinMonth)}</span></div>`).join('');}
-    return `<div class="org-node ${vacancy?'vacancy':''} ${ps.length>1?'multiple':''}" style="left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${n.h}px">${body}</div>`;
-  }).join('');
-  const male=39,female=13; // R41 原稿基準，未配置性別欄位，故只作原稿摘要顯示。
-  $('summary-box').innerHTML=`<table><tr><th colspan="4">編制人數</th></tr><tr><th>男</th><th>女</th><th>小計</th><th>合計</th></tr><tr><td>${male}</td><td>${female}</td><td>${male+female}</td><td>${state.staff.filter(s=>s.status==='active').length}</td></tr><tr><td colspan="4">( )內係現有人數</td></tr></table>`;
-  renderFooterStats();
+ if(activeTab!=='chart')return;let r=C.svg(state,{draft:isDraft(),editable:canEdit(),selected:selectedBox,staffId:selectedStaff});currentLayout=r.layout;$('org-page').innerHTML=r.html;chartWidth();let t=r.layout.counts['總計']['合計'],pend=r.layout.unassigned.length;let pct=t.planned?Math.round(t.current/t.planned*1000)/10:0;
+ $('org-stats').innerHTML=[['核定編制',t.planned],['在職人數',t.current],['缺額',Math.max(0,t.planned-t.current)],['超編',Math.max(0,t.current-t.planned)],['配置率',pct+'%'],['待配置',pend]].map(([k,v])=>'<div>'+k+'<strong>'+v+'</strong></div>').join('');
+ $('layout-check').textContent=r.layout.warnings.length?'有 '+r.layout.warnings.length+' 條連線無法避開方框，發布前請調整':'相對配置已依 R41 基準繪製';renderPending();renderDetails();}
+function renderPending(){let q=$('pending-search').value.trim().toLowerCase();let all=state.staff.filter(M.active),list=q?all.filter(a=>(a.name+' '+a.title+' '+a.unit).toLowerCase().includes(q)):currentLayout?.unassigned||[];
+ $('pending-list').innerHTML=list.length?list.map(a=>'<div class="person-tile '+(selectedStaff===a.id?'selected':'')+'" tabindex="0" data-person="'+esc(a.id)+'"><b>'+esc(a.name)+'</b><small>'+esc(a.title||'')+'｜'+esc(M.findProfile(state,a)?.unit||'待配置')+'</small></div>').join(''):'<p class="muted">無待配置人員。可搜尋所有在職人員。</p>';}
+function renderDetails(){let a=state.staff.find(x=>x.id===selectedStaff),b=currentLayout?.boxes.find(x=>x.id===selectedBox);let lines=a?[['人員',a.name],['原職稱',a.title],['單位',a.unit],['編制目標',a.targetRole],['主管角色',a.supervisorRole]]:b?[['方框',b.roles.join('／')],['配置區',b.profileId||'組織架構'],['位置',Math.round(b.x)+' / '+Math.round(b.y)],['鎖定',b.locked?'已鎖定':'未鎖定']]:[];
+ if(b?.planned!=null){lines.push(['核定編制',b.planned]);lines.push(['方框現有人員',b.people.length]);}
+ $('detail-content').innerHTML=lines.length?lines.map(([k,v])=>'<div class="detail-row"><b>'+esc(k)+'</b>'+esc(v??'—')+'</div>').join('')+(canEdit()&&mode==='person'&&a?'<p class="muted">拖曳所選人員到目標職缺，或點選目標方框。</p><button class="quiet" id="unassign-selected">移至待配置區</button>':''):'<p class="muted">點選或拖曳人員查看配置。正式版僅供檢視。</p>';
+ if($('unassign-selected'))$('unassign-selected').onclick=()=>prepareMove(a.id,null,null);
 }
+function setTab(tab){activeTab=tab;document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));document.querySelectorAll('.tab-panel').forEach(p=>p.hidden=p.id!=='tab-'+tab);if(tab==='chart')renderChart();if(tab==='staff')renderStaff();if(tab==='staffing')renderStaffing();if(tab==='versions')renderVersions();}
+function renderAll(){renderToolbar();if(activeTab==='chart')renderChart();if(activeTab==='staff')renderStaff();if(activeTab==='staffing')renderStaffing();if(activeTab==='versions')renderVersions();}
+$('view-official').onclick=()=>selectView('official');$('view-draft').onclick=()=>selectView('draft');$('draft-select').onchange=e=>{if(e.target.value)selectView('draft',e.target.value);};$('new-draft').onclick=newDraft;$('delete-draft').onclick=delDraft;$('save-draft').onclick=async()=>{try{await saveDraft();}catch(e){err(e);}};$('publish-draft').onclick=showPublish;$('publish-version').onclick=showPublish;$('undo').onclick=undo;$('redo').onclick=redo;
+$('person-mode').onclick=()=>{mode='person';selectedStaff='';renderAll()};$('layout-mode').onclick=()=>{mode='layout';selectedStaff='';renderAll();};
+$('auto-layout').onclick=()=>{if(!requireDraft())return;let next=copy(state);next.layout=Object.fromEntries(Object.entries(next.layout||{}).filter(([id,v])=>v.locked));apply(next,{name:'組織圖',type:'自動排版',note:'解除未鎖定方框的位置覆寫'});};
+$('lock-position').onclick=()=>{if(!requireDraft())return;let b=currentLayout.boxes.find(x=>x.id===selectedBox);if(!b){toast('請先選取要鎖定的方框');return;}let next=copy(state);next.layout??={};for(const x of b.kind==='office'?currentLayout.boxes.filter(x=>x.kind==='office'):[b])next.layout[x.id]={x:x.x,y:x.y,locked:!b.locked};apply(next,{name:b.roles.join('／'),type:b.locked?'解除鎖定':'位置鎖定',note:'只調整版面，不更改人員資料'});};
+$('zoom-out').onclick=()=>{zoom=Math.max(.5,zoom-.25);chartWidth();};$('zoom-in').onclick=()=>{zoom=Math.min(4,zoom+.25);chartWidth();};$('fit-chart').onclick=()=>{zoom=1;chartWidth();};$('fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else if($('workspace').requestFullscreen)await $('workspace').requestFullscreen();else $('workspace').classList.toggle('fullscreen-fallback');}catch(e){toast('瀏覽器不支援全螢幕，可使用放大功能。');}chartWidth();};
+for(const [id,c] of [['toggle-left','left-collapsed'],['toggle-right','right-collapsed']])$(id).onclick=()=>{$('workspace').classList.toggle(c);$(id).textContent=$('workspace').classList.contains(c)?'展開':'收合';requestAnimationFrame(chartWidth);};
+$('pending-search').oninput=renderPending;window.addEventListener('resize',throttle(chartWidth));document.querySelector('.tabs').onclick=e=>{let b=e.target.closest('[data-tab]');if(b)setTab(b.dataset.tab);};
+function prepareMove(id,pid,node){if(!requireDraft())return;let a=state.staff.find(s=>s.id===id),p=M.profile(state,pid),b=currentLayout.boxes.find(x=>x.id===node);if(!a||(!p&&pid)){toast('無效配置目標');return;}const occupant=b?.people.find(x=>x.id!==id),src=M.findProfile(state,a);movePlan={id,pid,node,occupantId:occupant?.id};$('move-summary').innerHTML='<div class="detail-row"><b>人員</b>'+esc(a.name)+'</div><div class="detail-row"><b>原單位／配置職務</b>'+esc(src?.unit||a.unit||'待配置')+' ／ '+esc(src?.targetRole||a.targetRole)+'</div><div class="detail-row"><b>新單位／配置職務</b>'+esc(p?.unit||'待配置')+' ／ '+esc(p?.targetRole||'—')+'</div>'+(occupant?'<p>此處已有 '+esc(occupant.name)+'，請選擇處理方式。</p>':'')+(p&&b?.planned!=null?'<p>核定 '+b.planned+' 人，目前 '+b.people.length+' 人。超編仍可模擬。</p>':'');
+ $('move-action-label').hidden=!occupant;$('move-action').value='insert';$('move-title').value=a.title||'';$('move-dialog').showModal();}
+$('confirm-move').onclick=()=>{try{let {id,pid,node,occupantId}=movePlan,a=state.staff.find(x=>x.id===id),next=M.move(state,id,pid,node,$('move-action').value,occupantId),after=next.staff.find(x=>x.id===id);let title=$('move-title').value.trim();if(title&&title!==a.title){if(!confirm('另行變更原職稱：'+a.title+' → '+title+'？'))return;after.title=title;}const diffs=['unit','targetRole','title','orgSlotNode'].filter(k=>String(a[k]||'')!==String(after[k]||'')).map(k=>({field:({unit:'隸屬單位',targetRole:'配置職務',title:'原職稱',orgSlotNode:'配置位置'})[k],before:a[k]||'',after:after[k]||''}));$('move-dialog').close();selectedStaff='';selectedBox='';apply(next,{name:a.name,type:occupantId&&$('move-action').value==='swap'?'交換配置':'人員配置',diffs,note:'配置草稿內異動；未發布'});}catch(e){err(e);}};
+function pointerDown(e){if(!canEdit()||e.button!==0)return;let person=e.target.closest('[data-person]'),box=e.target.closest('[data-box]');if(mode==='person'&&person){let id=person.dataset.person;drag={kind:'person',id,x:e.clientX,y:e.clientY,moved:false};}
+ else if(mode==='layout'&&box){let b=currentLayout.boxes.find(x=>x.id===box.dataset.box);selectedBox=b.id;selectedStaff='';if(b.locked){renderDetails();toast('方框已鎖定');return;}drag={kind:'box',id:b.id,box:b,x:e.clientX,y:e.clientY,moved:false};}else return;
+ e.preventDefault();try{e.target.setPointerCapture(e.pointerId);}catch{}}
+function pointerMove(e){if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(dx,dy)<6&&!drag.moved)return;drag.moved=true;if(!$('drag-ghost')){let g=document.createElement('div');g.id='drag-ghost';g.className='drag-ghost';g.textContent=drag.kind==='person'?displayForName(drag.id):drag.box.roles.join('／');document.body.append(g);}
+ let g=$('drag-ghost');g.style.left=(e.clientX+12)+'px';g.style.top=(e.clientY+12)+'px';document.querySelectorAll('.drop-highlight,.drag-target').forEach(el=>el.classList.remove('drop-highlight','drag-target'));let hit=document.elementFromPoint(e.clientX,e.clientY);hit?.closest('[data-box][data-profile]:not([data-profile=""])')?.classList.add('drop-highlight');hit?.closest('[data-pending]')?.classList.add('drag-target');}
+function finishPointer(e){if(!drag)return;let d=drag;drag=null;$('drag-ghost')?.remove();document.querySelectorAll('.drop-highlight,.drag-target').forEach(x=>x.classList.remove('drop-highlight','drag-target'));if(e.type==='pointercancel')return;if(!d.moved){if(d.kind==='person'){selectedStaff=d.id;selectedBox='';renderDetails();renderPending();}else {selectedBox=d.id;renderDetails();}return;}
+ if(d.kind==='person'){const hit=document.elementFromPoint(e.clientX,e.clientY);let target=hit?.closest('[data-box]');if(target?.dataset.profile)prepareMove(d.id,target.dataset.profile,target.dataset.box);else if(hit?.closest('[data-pending]'))prepareMove(d.id,null,null);else toast('請放到有效職位或待配置區');}
+ else{let svg=$('org-page').querySelector('svg'),ctm=svg.getScreenCTM(),scale=Math.abs(ctm.a)||1;let next=copy(state);next.layout??={};let dx=(e.clientX-d.x)/scale,dy=(e.clientY-d.y)/scale;let group=d.box.kind==='office'?currentLayout.boxes.filter(x=>x.kind==='office'):[d.box];if(group.some(b=>b.locked)){toast('此整合區有鎖定方框，請先解除鎖定。');return;}for(const b of group)next.layout[b.id]={x:Math.max(12,b.x+dx),y:Math.max(105,b.y+dy),locked:false};let result=M.layout(next),moved=result.boxes.find(b=>b.id===d.id);if(!moved||Math.abs(moved.y-next.layout[d.id].y)>1){toast('目標位置與其他方框重疊，請選擇空白位置');return;}if(result.warnings.length>currentLayout.warnings.length){toast('移動會造成連線無法繞開方框，已取消');return;}apply(next,{name:d.box.roles.join('／'),type:'版面調整',note:'未更改人員資料'});}}
+$('org-page').addEventListener('pointerdown',pointerDown);$('pending-list').addEventListener('pointerdown',pointerDown);window.addEventListener('pointermove',pointerMove);window.addEventListener('pointerup',finishPointer);window.addEventListener('pointercancel',finishPointer);
+$('org-page').addEventListener('click',e=>{let b=e.target.closest('[data-box]');if(!b)return;let p=e.target.closest('[data-person]');if(mode==='person'&&canEdit()&&selectedStaff&&b.dataset.profile&&(!p||p.dataset.person!==selectedStaff)){prepareMove(selectedStaff,b.dataset.profile,b.dataset.box);return;}selectedBox=b.dataset.box;if(p)selectedStaff=p.dataset.person;else selectedStaff='';renderDetails();});
+$('pending-list').onclick=e=>{let a=e.target.closest('[data-person]');if(a){selectedStaff=a.dataset.person;selectedBox='';renderDetails();renderPending();}};
+const filterKeys=['unit','business','jurisdiction','title','level'];
+function fillFilters(){for(const k of filterKeys)selectOption($('filter-'+k),uniq(state.staff.map(a=>a[k])));}
+function renderStaff(){fillFilters();let q=$('filter-name').value.trim().toLowerCase(),list=state.staff.filter(a=>(!q||String(a.name).toLowerCase().includes(q))&&filterKeys.every(k=>!$('filter-'+k).value||a[k]===$('filter-'+k).value)&&(!$('filter-supervisor-role').value||a.supervisorRole===$('filter-supervisor-role').value)&&(!$('filter-type').value||a.employeeType===$('filter-type').value)&&(!$('filter-status').value||a.status===$('filter-status').value));
+ $('staff-count').textContent=list.length+' 筆';$('staff-tbody').innerHTML=list.length?list.map(a=>'<tr>'+[a.name,a.unit,a.business,a.jurisdiction,a.title,a.targetRole,a.supervisorRole,a.joinMonth,a.level,a.employeeType,a.status==='inactive'?'離職':'在職',M.findProfile(state,a)?.targetRole||'待配置'].map(v=>'<td>'+esc(v||'—')+'</td>').join('')+'<td>'+(canEdit()?'<button class="action-btn" data-edit="'+esc(a.id)+'">編輯</button> '+(M.active(a)?'<button class="action-btn" data-leave="'+esc(a.id)+'">離職</button>':''):'唯讀')+'</td></tr>').join(''):'<tr><td colspan="13">沒有符合條件的人員</td></tr>';}
+for(const id of ['filter-name',...filterKeys.map(k=>'filter-'+k),'filter-supervisor-role','filter-type','filter-status'])$(id).addEventListener(id==='filter-name'?'input':'change',renderStaff);
+$('clear-filter').onclick=()=>{for(const id of ['filter-name',...filterKeys.map(k=>'filter-'+k),'filter-supervisor-role','filter-type'])$(id).value='';$('filter-status').value='active';renderStaff();};
+function suggestions(){for(const k of ['unit','business','jurisdiction','targetRole']){let id=k==='targetRole'?'target-role':k;$(id+'-suggestions').innerHTML=uniq([...M.pList(state).map(p=>p[k]),...state.staff.map(a=>a[k])]).map(v=>'<option value="'+esc(v)+'"></option>').join('');}}
+const staffKeys=['name','title','education','unit','business','jurisdiction','targetRole','supervisorRole','joinMonth','level','employeeType','status'];
+function formData(){let f=$('staff-form');return Object.fromEntries(staffKeys.map(k=>[k,String(f.elements[k].value||'').trim()]));}
+function staffFormHint(){let p=M.findProfile(state,formData());$('placement-preview').textContent=p?'對應配置區：'+p.unit+'／'+p.targetRole:'尚未對應配置區。可先儲存，再由組織圖拖曳配置。';}
+function openStaff(a){if(!requireDraft())return;let f=$('staff-form');f.reset();f.elements.id.value=a?.id||'';for(let k of staffKeys)if(a?.[k]!=null)f.elements[k].value=a[k];if(!a){f.elements.status.value='active';f.elements.supervisorRole.value='無';f.elements.employeeType.value='正式';}suggestions();staffFormHint();$('staff-dialog-title').textContent=a?'編輯人員':'新增人員';$('staff-dialog').showModal();}
+$('staff-form').oninput=staffFormHint;$('add-staff').onclick=()=>openStaff();$('staff-tbody').onclick=e=>{let edit=e.target.closest('[data-edit]'),leave=e.target.closest('[data-leave]');if(edit)openStaff(state.staff.find(a=>a.id===edit.dataset.edit));if(leave&&requireDraft()){let a=state.staff.find(x=>x.id===leave.dataset.leave);if(!confirm('將 '+a.name+' 標記離職？人員資料仍保留。'))return;let next=copy(state);next.staff.find(x=>x.id===a.id).status='inactive';apply(next,{name:a.name,type:'離職',diffs:[{field:'狀態',before:'在職',after:'離職'}]});}};
+$('save-staff').onclick=e=>{e.preventDefault();if(!requireDraft())return;let f=$('staff-form');if(!f.reportValidity())return;let n=formData(),a=state.staff.find(x=>x.id===f.elements.id.value),next=copy(state),newA={...a,...n,id:a?.id||M.uid(),profileSchemaVersion:4,layoutDirty:true};
+ if(['unit','business','jurisdiction','targetRole','supervisorRole'].some(k=>String(a?.[k]||'')!==n[k])){newA.orgProfileId='';newA.orgSlotNode='';newA.orgPending=false;newA.pdfSlotId='';}
+ if(a)next.staff=next.staff.map(x=>x.id===a.id?newA:x);else next.staff.push(newA);
+ const diffs=staffKeys.filter(k=>String(a?.[k]||'')!==n[k]).map(k=>({field:k,before:a?.[k]||'',after:n[k]}));$('staff-dialog').close();apply(next,{name:n.name,type:a?'修改人員':'新增人員',diffs,note:f.elements.changeNote.value});};
+function renderStaffing(){const t=state.meta.pdfTopSummary||{};for(const k of ['male','female','outsource'])$('top-summary-'+k).value=Number(t[k])||0;$('approval-date').value=state.meta.approvalDate||'';updateSummary();for(let id of ['top-summary-male','top-summary-female','top-summary-outsource','approval-date'])$(id).disabled=!canEdit();
+ $('staffing-tbody').innerHTML=M.staffingRows(state).map(r=>'<tr><td>'+esc(r.group)+'</td><td>'+esc(r.label)+'</td><td>'+esc(r.summaryClass)+'</td><td><input class="staffing-input" data-field="'+esc(r.fieldId)+'" type="number" min="0" max="99" step="1" value="'+r.planned+'" '+(canEdit()?'':'disabled')+'></td><td>'+r.current+'</td></tr>').join('');}
+function updateSummary(){let m=Number($('top-summary-male').value)||0,f=Number($('top-summary-female').value)||0,o=Number($('top-summary-outsource').value)||0;$('top-summary-subtotal').value=m+f;$('top-summary-total').value=m+f+o;}
+for(let k of ['male','female','outsource'])$('top-summary-'+k).oninput=updateSummary;
+$('save-staffing').onclick=()=>{if(!requireDraft())return;let next=copy(state),plan=M.planMap(state),diffs=[];for(let i of $('staffing-tbody').querySelectorAll('[data-field]')){let n=Math.max(0,Math.min(99,Math.floor(Number(i.value)||0)));if(n!==plan[i.dataset.field])diffs.push({field:i.dataset.field,before:plan[i.dataset.field],after:n});plan[i.dataset.field]=n;}next.meta.pdfStaffingPlan=plan;next.meta.pdfTopSummary=Object.fromEntries(['male','female','outsource'].map(k=>[k,Math.max(0,Math.floor(Number($('top-summary-'+k).value)||0))]));next.meta.approvalDate=$('approval-date').value;apply(next,{name:'編制設定',type:'編制調整',diffs});};
+function renderVersions(){const vs=raw?.versions||state.versions||[];$('pending-changes').innerHTML=isDraft()?'<b>草稿：'+esc(draft.name)+'（'+state.changes.filter(c=>!c.publishedVersion).length+' 項待發布）</b>'+state.changes.filter(c=>!c.publishedVersion).map(c=>'<div class="pending-item">'+esc(c.name)+'｜'+esc(c.type)+'｜'+esc(c.note)+'</div>').join(''):'查看已發布版次。';$('version-tbody').innerHTML=vs.length?vs.slice().sort((a,b)=>Number(String(b.version).replace(/\D/g,''))-Number(String(a.version).replace(/\D/g,''))).map(v=>'<tr><td>'+esc(v.version)+'</td><td>'+esc(v.revisionDate)+'</td><td>'+esc(v.changeCount??v.changes?.length??0)+'</td><td>'+esc(v.summary)+'</td><td><button class="action-btn" data-version="'+esc(v.version)+'">查看</button></td></tr>').join(''):'<tr><td colspan="5">尚無版次紀錄或匿名預覽</td></tr>';}
+$('version-tbody').onclick=e=>{let b=e.target.closest('[data-version]');if(!b)return;let v=(raw?.versions||state.versions).find(x=>x.version===b.dataset.version);$('version-detail-title').textContent=v.version+'｜'+(v.revisionDate||'');$('version-detail').innerHTML='<p>'+esc(v.summary)+'</p>'+((v.changes||[]).map(c=>'<div class="pending-item"><b>'+esc(c.name)+'｜'+esc(c.type)+'</b><br>'+esc(c.note||'')+'<br>'+esc((c.diffs||[]).map(d=>d.field+'：'+d.before+' → '+d.after).join('；'))+'</div>').join(''))+(Array.isArray(v.snapshot)?'<p>此版保存了 '+v.snapshot.length+' 位人員資料。</p><button id="history-pdf" class="quiet">輸出歷史版 PDF</button>':'<p>舊版本未保存完整圖面快照；保留原有紀錄，不補造人員配置。</p>');$('version-dialog').showModal();if($('history-pdf'))$('history-pdf').onclick=()=>{let hist=M.fromCloud({meta:{...official.meta,version:v.version,revisionDate:v.revisionDate,pdfStaffingPlan:v.staffingSnapshot||{},pdfTopSummary:v.topSummarySnapshot||{},approvalDate:v.approvalDateSnapshot||'',orgUnits:v.orgUnits||{},orgLayout:v.orgLayout||{}},staff:v.snapshot,nodes:v.nodeSnapshot||working.nodes});C.pdf(hist,{paper:$('pdf-paper').value}).catch(err);};};
+$('export-pdf').onclick=async e=>{e.target.disabled=true;try{await C.pdf(state,{paper:$('pdf-paper').value,draft:isDraft()});toast('PDF 已產生');}catch(e){err(e);}finally{e.target.disabled=false;}};
+$('export-xlsx').onclick=async e=>{e.target.disabled=true;try{await X.exportXlsx(state,{draft:isDraft()});toast('Excel 已產生');}catch(e){err(e);}finally{e.target.disabled=false;}};
+let importPlan=null;
+$('import-xlsx').onclick=()=>{if(requireDraft())$('import-file').click();};
+$('import-file').onchange=async e=>{let f=e.target.files[0];e.target.value='';if(!f||!requireDraft())return;try{const incoming=await X.importXlsx(await f.arrayBuffer());let seen=new Set(),plan=[];for(let i of incoming){let same=state.staff.filter(a=>a.name===i.name),a=i.id?state.staff.find(a=>a.id===i.id):same.length===1?same[0]:null;if(i.id&&!a&&same.length)throw Error('識別碼與現有人員不符：'+i.name);if(!i.id&&same.length>1)throw Error('姓名重複，請由匯出檔保留人員識別碼：'+i.name);let id=a?.id||M.uid();if(seen.has(id)||(!a&&plan.some(p=>p.item.name===i.name)))throw Error('Excel 含重複資料：'+i.name);seen.add(id);
+ let {changeNote,...fields}=i;delete fields.id;let item={...a,...fields,id,profileSchemaVersion:4,layoutDirty:true,status:i.status||a?.status||'active',supervisorRole:i.supervisorRole||a?.supervisorRole||'無'};if(a&&['unit','business','jurisdiction','targetRole','supervisorRole'].some(k=>String(a[k]||'')!==String(item[k]||''))){item.orgProfileId='';item.orgSlotNode='';item.pdfSlotId='';item.orgPending=false;}let diffs=staffKeys.filter(k=>String(a?.[k]||'')!==String(item[k]||'')).map(k=>({field:k,before:a?.[k]||'',after:item[k]||''}));if(!a||diffs.length)plan.push({item,change:{id:M.uid(),name:item.name,type:a?'Excel修改':'Excel新增',diffs,note:changeNote||'',at:new Date().toISOString()}});}
+ importPlan=plan;$('import-summary').textContent='有 '+plan.length+' 筆異動；未出現在 Excel 的既有人員不刪除。';$('import-tbody').innerHTML=plan.map((p,i)=>'<tr><td>'+esc(p.change.type)+'</td><td>'+esc(p.item.name)+'</td><td>'+esc(p.change.diffs.map(x=>x.field).join('／'))+'</td><td>'+esc(p.change.diffs.map(x=>x.before).join('／'))+'</td><td>'+esc(p.change.diffs.map(x=>x.after).join('／'))+'</td><td><input type="checkbox" data-import="'+i+'" checked aria-label="匯入此筆"></td></tr>').join('');$('import-dialog').showModal();}catch(e){err(e);}};
+$('apply-import').onclick=e=>{e.preventDefault();if(!requireDraft()||!importPlan)return;let next=copy(state),items=Array.from($('import-tbody').querySelectorAll('[data-import]:checked')).map(x=>importPlan[Number(x.dataset.import)]);for(let p of items){let old=next.staff.findIndex(a=>a.id===p.item.id);if(old<0)next.staff.push(p.item);else next.staff[old]=p.item;next.changes.push(p.change);}$('import-dialog').close();apply(next,{name:'Excel 匯入',type:'批次匯入',note:'已選擇 '+items.length+' 筆'});importPlan=null;};
+$('backup-data').onclick=()=>{if(!actual||!raw)return;C.download(new Blob([JSON.stringify(raw,null,2)],{type:'application/json'}),'EHS_組織編制_雲端備份_'+new Date().toISOString().slice(0,10)+'.json');};
+$('private-fill').onclick=()=>{if(authEdit())$('private-file').click();else toast('請登入並建立配置草稿再補全舊資料');};
+$('private-file').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file||!authEdit())return;try{let j=JSON.parse(await file.text());if(j.schema!=='ehs-org-private-r41-fill-v1'||!Array.isArray(j.staff))throw Error('不是 R41 私用補全檔');let next=copy(state),count=0;for(let a of next.staff){let s=j.staff.find(x=>x.id===a.id&&x.name===a.name);if(!s)continue;if(!a.education&&s.education){a.education=s.education;count++;}if(!a.pdfSlotId&&s.pdfSlotId&&!a.orgProfileId&&!a.orgPending){a.pdfSlotId=s.pdfSlotId;count++;}}
+ if(!count){toast('沒有可安全補全的空白欄位');return;}if(confirm('只補全 ID 與姓名一致且原為空白的 '+count+' 個欄位，不覆寫已有內容。是否套用至草稿？'))apply(next,{name:'R41 舊資料補全',type:'相容補全',note:'補全 '+count+' 個空白欄位'});}catch(e){err(e);}};
+function unitRender(){let ps=M.pList(state),b=currentLayout?.boxes||M.layout(state).boxes,validParents=b.filter(x=>['structure','job','office'].includes(x.kind));$('unit-parent').innerHTML='<option value="4">麥寮</option>'+validParents.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.roles.join('／'))+'</option>').join('');$('unit-group').innerHTML=R41.groups.map(g=>'<option>'+esc(g)+'</option>').join('');
+ $('unit-list').innerHTML=M.structural.filter(id=>!state.orgUnits?.['struct:'+id]?.inactive).map(id=>{let n=b.find(x=>x.id===id);return '<div class="unit-row"><b>組織單位｜'+esc(n?.roles.join('／')||id)+'</b><button type="button" class="quiet" data-rename="struct:'+id+'">改名</button><button type="button" class="quiet" data-parent="struct:'+id+'">調整隸屬</button><button type="button" class="quiet" data-stop="struct:'+id+'">停用</button></div>';}).join('')+ps.map(p=>'<div class="unit-row"><b>'+esc(p.unit+'／'+(p.label||p.targetRole))+'</b><span>'+state.staff.filter(a=>M.active(a)&&M.findProfile(state,a)?.id===p.id).length+' 人</span><button type="button" class="quiet" data-rename="'+esc(p.id)+'">改名</button><button type="button" class="quiet" data-parent="'+esc(p.id)+'">調整隸屬</button><button type="button" class="quiet" data-stop="'+esc(p.id)+'">停用</button></div>').join('');}
 
-function renderFooterStats(){
-  const levels=['經理級','一級主管','二級主管','基層主管','基層人員','事務人員','定期契約人員','培訓人員'];
-  const a=activeStaff();
-  const vals=levels.map(l=>a.filter(s=>s.level===l).length);
-  $('chart-footer-table').innerHTML=`<table><thead><tr>${levels.map(l=>`<th>${l}</th>`).join('')}<th>合計</th></tr></thead><tbody><tr>${vals.map(v=>`<td>${v}</td>`).join('')}<td>${a.length}</td></tr><tr><td colspan="${levels.length+1}">現有人數由系統自動計算；編制人數於「編制設定」維護。</td></tr></tbody></table>`;
-}
-$('compare-template').addEventListener('change',e=>$('template-image').hidden=!e.target.checked);
-
-function filteredStaff(){
-  const q=$('filter-name').value.trim().toLowerCase(),unit=$('filter-unit').value,title=$('filter-title').value,level=$('filter-level').value,type=$('filter-type').value,status=$('filter-status').value;
-  return state.staff.filter(s=>(!q||s.name.toLowerCase().includes(q))&&(!unit||s.unit===unit)&&(!title||s.title===title)&&(!level||s.level===level)&&(!type||s.employeeType===type)&&(!status||s.status===status)).sort((a,b)=>a.unit.localeCompare(b.unit,'zh-Hant')||a.name.localeCompare(b.name,'zh-Hant'));
-}
-function renderStaff(){
-  const list=filteredStaff(); $('staff-count').textContent=`${list.length} 筆`;
-  $('staff-tbody').innerHTML=list.length?list.map(s=>`<tr><td>${esc(s.name)}</td><td>${esc(s.title)}</td><td>${esc(s.unit)}</td><td>${esc(s.joinMonth)}</td><td>${esc(s.level)}</td><td>${esc(s.employeeType)}</td><td class="${s.status==='active'?'status-active':'status-inactive'}">${s.status==='active'?'在職':'離職'}</td><td>${esc(s.version||state.meta.version)}</td><td>${isAdmin?`<button class="action-btn" data-edit="${esc(s.id)}">編輯</button>${s.status==='active'?`<button class="action-btn danger" data-leave="${esc(s.id)}">離職</button>`:''}`:'<span class="muted">查看</span>'}</td></tr>`).join(''):'<tr><td colspan="9" class="muted">沒有符合條件的資料。</td></tr>';
-}
-for(const id of ['filter-name','filter-unit','filter-title','filter-level','filter-type','filter-status'])$(id).addEventListener('input',renderStaff);
-$('clear-filter').onclick=()=>{for(const id of ['filter-name','filter-unit','filter-title','filter-level','filter-type'])$(id).value='';$('filter-status').value='active';renderStaff();};
-
-function openStaff(item){
-  const f=$('staff-form');f.reset();f.elements.id.value=item?.id||'';for(const k of ['name','title','unit','joinMonth','level','employeeType','nodeId','status'])if(item?.[k]!=null)f.elements[k].value=item[k];
-  if(!item){f.elements.status.value='active';f.elements.employeeType.value='正式';}
-  $('staff-dialog-title').textContent=item?'編輯人員':'新增人員';$('staff-dialog').showModal();
-}
-$('add-staff').onclick=()=>{if(requireAdmin())openStaff();};
-$('staff-tbody').onclick=e=>{const edit=e.target.closest('[data-edit]'),leave=e.target.closest('[data-leave]');if(edit)openStaff(state.staff.find(s=>s.id===edit.dataset.edit));if(leave)markLeave(leave.dataset.leave);};
-$('save-staff').onclick=async e=>{e.preventDefault();const f=$('staff-form');if(!f.reportValidity())return;const old=state.staff.find(s=>s.id===f.elements.id.value);const item={id:old?.id||uid(),name:f.elements.name.value.trim(),title:f.elements.title.value.trim(),unit:f.elements.unit.value.trim(),joinMonth:f.elements.joinMonth.value.trim(),level:f.elements.level.value,employeeType:f.elements.employeeType.value,nodeId:f.elements.nodeId.value,status:f.elements.status.value,version:state.meta.version};
-  const diffs=[];if(!old)diffs.push({field:'新增',before:'',after:`${item.title} / ${item.unit}`});else for(const [k,label] of Object.entries({name:'姓名',title:'職稱',unit:'單位',joinMonth:'到職年月',level:'職務層級',employeeType:'人員類別',nodeId:'組織位置',status:'在職狀態'}))if(old[k]!==item[k])diffs.push({field:label,before:old[k]??'',after:item[k]??''});
-  if(!diffs.length){$('staff-dialog').close();return;}
-  const change={id:uid(),name:item.name,type:old?'修改':'新增',diffs,note:f.elements.changeNote.value.trim(),at:new Date().toISOString()};
-  try{e.target.disabled=true;const c=await ensureCloud();await c.saveStaff(item,change);$('staff-dialog').close();await reload();toast('人員資料已儲存，列入待發布異動。');}catch(err){alert(err.message);}finally{e.target.disabled=false;}
-};
-async function markLeave(id){const s=state.staff.find(x=>x.id===id);if(!s||!confirm(`確定將「${s.name}」標記為離職？\n離職後不顯示於組織圖，但資料仍保留。`))return;const item={...s,status:'inactive',version:state.meta.version};const change={id:uid(),name:s.name,type:'離職',diffs:[{field:'在職狀態',before:'在職',after:'離職'}],note:'離職',at:new Date().toISOString()};try{const c=await ensureCloud();await c.saveStaff(item,change);await reload();toast('已標記離職。');}catch(e){alert(e.message);}}
-
-function renderVersions(){
-  const p=pendingChanges();$('pending-changes').innerHTML=p.length?`<b>待發布異動：${p.length} 筆</b>`+p.map(c=>`<div class="pending-item"><b>${esc(c.name)}</b>｜${esc(c.type)}｜${esc(c.note||c.diffs?.map(d=>`${d.field}: ${d.before} → ${d.after}`).join('；')||'')}</div>`).join(''):'目前沒有待發布異動。';
-  $('publish-version').disabled=!p.length;
-  $('version-tbody').innerHTML=state.versions.slice().sort((a,b)=>Number(b.version.replace(/\D/g,''))-Number(a.version.replace(/\D/g,''))).map(v=>`<tr><td><b>${esc(v.version)}</b></td><td>${esc(fmtDate(v.revisionDate))}</td><td>${v.changeCount??v.changes?.length??0}</td><td>${esc(v.summary||'')}</td><td><button class="action-btn" data-version="${esc(v.version)}">查看</button></td></tr>`).join('');
-}
-$('version-tbody').onclick=e=>{const b=e.target.closest('[data-version]');if(!b)return;const v=state.versions.find(x=>x.version===b.dataset.version);$('version-detail-title').textContent=`${v.version}｜${fmtDate(v.revisionDate)}`;$('version-detail').innerHTML=`<p>${esc(v.summary||'')}</p><div class="table-wrap"><table><thead><tr><th>姓名</th><th>類型</th><th>異動內容</th></tr></thead><tbody>${(v.changes||[]).map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.type)}</td><td>${esc(c.diffs?c.diffs.map(d=>`${d.field}: ${d.before} → ${d.after}`).join('；'):`${c.field||''}: ${c.before||''} → ${c.after||''}`)}</td></tr>`).join('')}</tbody></table></div>`;$('version-dialog').showModal();};
-$('publish-version').onclick=()=>{const p=pendingChanges();if(!p.length)return;const nv=nextVersion(state.meta.version);$('publish-current-version').textContent=state.meta.version;$('publish-next-version').textContent=nv;$('publish-form').elements.date.value=new Date().toISOString().slice(0,10);$('publish-form').elements.summary.value='人員編制異動';$('publish-changes').innerHTML=p.map(c=>`<div class="pending-item">${esc(c.name)}｜${esc(c.type)}｜${esc(c.note||'')}</div>`).join('');$('publish-dialog').showModal();};
-$('confirm-publish').onclick=async e=>{e.preventDefault();const f=$('publish-form');if(!f.reportValidity())return;const p=pendingChanges(),version={version:$('publish-next-version').textContent,revisionDate:f.elements.date.value,summary:f.elements.summary.value.trim()};try{e.target.disabled=true;const c=await ensureCloud();await c.publishVersion(version,p,state.staff.map(x=>({...x})));$('publish-dialog').close();await reload();toast(`${version.version} 已發布。`);}catch(err){alert(err.message);}finally{e.target.disabled=false;}};
-
-function renderStaffing(){
-  $('staffing-tbody').innerHTML=state.nodes.slice().sort((a,b)=>a.label.localeCompare(b.label,'zh-Hant')).map(n=>{const actual=activeStaff().filter(s=>s.nodeId===n.id).length;return `<tr><td>${esc(n.id)}</td><td>${esc(n.label.replaceAll('\n',' '))}</td><td><input class="staffing-input" type="number" min="0" max="99" value="${Number(n.headcount)||0}" data-node-headcount="${esc(n.id)}" ${isAdmin?'':'disabled'}></td><td>${actual}</td></tr>`;}).join('');
-}
-$('save-staffing').onclick=async e=>{const next=state.nodes.map(n=>({...n,headcount:Number(document.querySelector(`[data-node-headcount="${CSS.escape(n.id)}"]`).value)||0}));try{e.target.disabled=true;const c=await ensureCloud();await c.saveStaffing(next);await reload();toast('編制人數已儲存，列入待發布異動。');}catch(err){alert(err.message);}finally{e.target.disabled=false;}};
-
-async function exportExcel(){
-  if(!window.ExcelJS||!window.saveAs){alert('Excel 元件尚未載入，請重新整理後再試。');return;}
-  const workbook=new ExcelJS.Workbook();workbook.creator='EHS 管理入口平台';workbook.created=new Date();
-  const chart=workbook.addWorksheet('組織編制表',{pageSetup:{orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:1}});
-  chart.getCell('A1').value=`${state.meta.title} ${state.meta.version}`;chart.getCell('A2').value=`修訂日期：${fmtDate(state.meta.revisionDate)}`;chart.getColumn(1).width=150;chart.getRow(1).height=24;
-  try{const canvas=await captureChart();const base64=canvas.toDataURL('image/png').split(',')[1];const img=workbook.addImage({base64,extension:'png'});chart.addImage(img,{tl:{col:0,row:3},ext:{width:1200,height:783}});chart.getRow(4).height=590;}catch(e){chart.getCell('A4').value='組織圖影像產生失敗，請改用 PDF 輸出。';}
-  const ws=workbook.addWorksheet('人員資料');ws.columns=[['姓名','name'],['職稱','title'],['單位','unit'],['到職年月','joinMonth'],['職務層級','level'],['人員類別','employeeType'],['在職狀態','status'],['組織節點','nodeId'],['異動說明','changeNote']].map(([header,key])=>({header,key,width:key==='unit'||key==='title'?20:15}));
-  state.staff.forEach(s=>ws.addRow({...s,status:s.status==='active'?'在職':'離職',changeNote:''}));ws.getRow(1).font={bold:true};ws.autoFilter={from:'A1',to:'I1'};ws.views=[{state:'frozen',ySplit:1}];
-  ['E','F','G','H'].forEach(col=>{for(let r=2;r<=Math.max(ws.rowCount+100,200);r++){const cell=ws.getCell(`${col}${r}`);let formula='';if(col==='E')formula='"經理級,一級主管,二級主管,基層主管,基層人員,事務人員,定期契約人員,培訓人員"';if(col==='F')formula='"正式,外包"';if(col==='G')formula='"在職,離職"';if(col==='H')formula=`"${state.nodes.map(n=>n.id).join(',')}"`;cell.dataValidation={type:'list',allowBlank:true,formulae:[formula]};}});
-  const buf=await workbook.xlsx.writeBuffer();saveAs(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),`安全衛生處組織編制表_${state.meta.version}_${state.meta.revisionDate}.xlsx`);
-}
-$('export-xlsx').onclick=exportExcel;
-
-async function captureChart(){const img=$('template-image'),wasHidden=img.hidden;img.hidden=true;await new Promise(r=>requestAnimationFrame(r));const canvas=await html2canvas($('org-page'),{scale:2,backgroundColor:'#ffffff',useCORS:true,logging:false});img.hidden=wasHidden;return canvas;}
-$('export-pdf').onclick=async e=>{try{e.target.disabled=true;const canvas=await captureChart();const {jsPDF}=window.jspdf;const pdf=new jsPDF({orientation:'landscape',unit:'mm',format:[1049.944,684.876],compress:true});pdf.addImage(canvas.toDataURL('image/jpeg',0.96),'JPEG',0,0,1049.944,684.876,undefined,'FAST');pdf.save(`安全衛生處組織編制表_${state.meta.version}_${state.meta.revisionDate}.pdf`);}catch(err){alert(`PDF 輸出失敗：${err.message}`);}finally{e.target.disabled=false;}};
-
-$('import-xlsx').onclick=()=>{if(requireAdmin())$('import-file').click();};
-$('import-file').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;try{const wb=new ExcelJS.Workbook();await wb.xlsx.load(await file.arrayBuffer());const ws=wb.getWorksheet('人員資料');if(!ws)throw Error('找不到「人員資料」工作表。');const headers={};ws.getRow(1).eachCell((c,i)=>headers[String(c.value).trim()]=i);for(const h of ['姓名','職稱','單位','到職年月','職務層級','人員類別','在職狀態','組織節點'])if(!headers[h])throw Error(`缺少必要欄位：${h}`);
-    const incoming=[];ws.eachRow((row,i)=>{if(i===1)return;const name=String(row.getCell(headers['姓名']).value??'').trim();if(!name)return;incoming.push({name,title:String(row.getCell(headers['職稱']).value??'').trim(),unit:String(row.getCell(headers['單位']).value??'').trim(),joinMonth:String(row.getCell(headers['到職年月']).value??'').trim(),level:String(row.getCell(headers['職務層級']).value??'').trim(),employeeType:String(row.getCell(headers['人員類別']).value??'正式').trim(),status:String(row.getCell(headers['在職狀態']).value??'在職').trim()==='離職'?'inactive':'active',nodeId:String(row.getCell(headers['組織節點']).value??'').trim(),changeNote:headers['異動說明']?String(row.getCell(headers['異動說明']).value??'').trim():''});});buildImportPlan(incoming);$('import-dialog').showModal();}catch(err){alert(`匯入檔案無法讀取：${err.message}`);}};
-function buildImportPlan(incoming){const fields={title:'職稱',unit:'單位',joinMonth:'到職年月',level:'職務層級',employeeType:'人員類別',status:'在職狀態',nodeId:'組織節點'};const rows=[],upserts=[],changes=[];for(const x of incoming){const old=state.staff.find(s=>s.name===x.name);if(!old){const item={...x,id:uid(),version:state.meta.version};upserts.push(item);const c={id:uid(),name:x.name,type:'新增',diffs:[{field:'新增',before:'',after:`${x.title}/${x.unit}`}],note:x.changeNote||'Excel 匯入新增',at:new Date().toISOString()};changes.push(c);rows.push({kind:'new',name:x.name,field:'-',before:'-',after:`${x.title} / ${x.unit}`,action:'新增',item,change:c});continue;}const diffs=[];for(const [k,l] of Object.entries(fields))if((old[k]??'')!==(x[k]??''))diffs.push({field:l,before:old[k]??'',after:x[k]??''});if(diffs.length){const item={...old,...x,version:state.meta.version};upserts.push(item);const c={id:uid(),name:x.name,type:'修改',diffs,note:x.changeNote||'Excel 匯入修改',at:new Date().toISOString()};changes.push(c);diffs.forEach(d=>rows.push({kind:'change',name:x.name,field:d.field,before:d.before,after:d.after,action:'更新',item,change:c}));}}
-  const names=new Set(incoming.map(x=>x.name));state.staff.filter(s=>s.status==='active'&&!names.has(s.name)).forEach(s=>rows.push({kind:'missing',name:s.name,field:'-',before:'目前在職',after:'Excel 無資料',action:'ignore',item:s}));state.importPlan={rows,upserts,changes};$('import-summary').innerHTML=`<p><b>新增 ${rows.filter(r=>r.kind==='new').length} 人｜修改 ${new Set(rows.filter(r=>r.kind==='change').map(r=>r.name)).size} 人｜Excel 未找到 ${rows.filter(r=>r.kind==='missing').length} 人</b></p>`;$('import-tbody').innerHTML=rows.map((r,i)=>`<tr><td><span class="import-tag ${r.kind}">${r.kind==='new'?'新增':r.kind==='change'?'修改':'缺少'}</span></td><td>${esc(r.name)}</td><td>${esc(r.field)}</td><td>${esc(r.before)}</td><td>${esc(r.after)}</td><td>${r.kind==='missing'?`<select data-missing-index="${i}"><option value="ignore">不處理</option><option value="leave">標記離職</option></select>`:esc(r.action)}</td></tr>`).join('');}
-$('apply-import').onclick=async e=>{e.preventDefault();const p=state.importPlan;if(!p)return;const upserts=[...p.upserts],changes=[...p.changes];document.querySelectorAll('[data-missing-index]').forEach(sel=>{if(sel.value!=='leave')return;const r=p.rows[Number(sel.dataset.missingIndex)],old=r.item,item={...old,status:'inactive',version:state.meta.version};upserts.push(item);changes.push({id:uid(),name:old.name,type:'離職',diffs:[{field:'在職狀態',before:'在職',after:'離職'}],note:'Excel 匯入：系統有人、Excel 無此人，人工確認標記離職',at:new Date().toISOString()});});try{e.target.disabled=true;const c=await ensureCloud();await c.bulkImport({upserts,changes});$('import-dialog').close();await reload();toast(`Excel 匯入完成，共處理 ${upserts.length} 人。`);}catch(err){alert(err.message);}finally{e.target.disabled=false;}};
-
-async function reload(){const c=await ensureCloud();const data=await c.loadAll();state={...data,importPlan:null};renderAll();setCloudStatus('雲端已同步','ok');}
-async function initialize(){if(!isAdmin)return;if(!confirm('雲端尚無此模組資料。是否以目前 R41 原稿資料初始化？'))return;const c=await ensureCloud();await c.initializeData({meta:initialMeta,staff:seedStaff,nodes:seedNodes,versions:initialVersions});await reload();}
-async function loadVisibleData(){
-  try{
-    setCloudStatus('讀取雲端…');
-    const c=await ensureCloud();const data=await c.loadAll();
-    if(data.meta){state={...data,importPlan:null};cloudLoadState='loaded';renderAll();setCloudStatus('雲端已同步','ok');return 'loaded';}
-    cloudLoadState='empty';useSeedPreview();setCloudStatus('R41 預覽','warn');return 'empty';
-  }catch(err){
-    console.warn('公開雲端讀取失敗，改用 R41 內建預覽：',err);
-    cloudLoadState='error';useSeedPreview();setCloudStatus('R41 預覽','warn');return 'error';
-  }
-}
-
-$('login-btn').onclick=async()=>{
-  const b=$('login-btn');
-  try{
-    b.disabled=true;b.textContent='登入中…';$('auth-message').textContent='正在連接 Google 登入…';
-    const c=await ensureCloud();
-    await c.login();
-  }catch(e){
-    console.error('Google login error',e);
-    const msg=cloudErrorText(e);
-    $('auth-message').textContent=msg;
-    alert(msg);
-  }finally{b.disabled=false;b.textContent='Google 登入';}
-};
-$('logout-btn').onclick=async()=>{try{const c=await ensureCloud();await c.logout();}catch(e){alert(cloudErrorText(e));}};
-
-// v4：使用傳統 script 載入，UI 不再依賴 ES Module / Firebase 才能啟動。
-useSeedPreview();
-applyAdminUi();
-setTab('chart');
-setCloudStatus('R41 本機預覽','warn');
-$('auth-message').textContent='未登入：可檢視、篩選及匯出';
-
-async function bootCloud(){
-  try{
-    const c=await ensureCloud();
-    c.observeAuth(async user=>{
-      isAdmin=c.isAdminUser(user);
-      $('login-btn').hidden=!!user;
-      $('logout-btn').hidden=!user;
-      applyAdminUi();
-      if(user){
-        $('auth-message').textContent=isAdmin?`管理者：${user.email}`:`已登入 ${user.email}（僅檢視）`;
-      }else{
-        $('auth-message').textContent='未登入：可檢視、篩選及匯出';
-      }
-      const result=await loadVisibleData();
-      if(isAdmin && result==='empty'){
-        try{await initialize();}catch(e){alert(`初始化失敗：${cloudErrorText(e)}`);}
-      }
-    });
-  }catch(err){
-    console.error('Firebase module load failed',err);
-    cloudLoadState='error';
-    setCloudStatus('離線預覽','warn');
-    $('auth-message').textContent='Firebase 暫時無法載入；目前仍可使用 R41 本機預覽';
-  }
-}
-
-// 背景連線；即使 Firebase SDK 載入失敗也不影響頁籤與組織圖。
-bootCloud();
+$('units-manage').onclick=()=>{if(!requireDraft())return;unitRender();$('unit-dialog').showModal();};
+function graphFor(s){return M.hierarchy(s);}
+$('unit-add').onclick=()=>{if(!requireDraft())return;let label=$('unit-name').value.trim(),role=$('unit-role').value.trim(),parent=$('unit-parent').value;if(!label||!role){alert('請輸入配置區名稱及編制目標職務');return;}let id='custom-'+M.uid(),next=copy(state);next.orgUnits??={};next.orgUnits[id]={id,anchor:'custom:'+id,label,unit:label,business:'',jurisdiction:'',targetRole:role,group:$('unit-group').value,planned:Math.max(0,Math.min(99,Math.floor(Number($('unit-plan').value)||0))),summaryClass:'基層人員',parentNode:parent,others:[]};try{M.validateHierarchy(graphFor(next));apply(next,{name:label,type:'新增配置區'});$('unit-name').value='';$('unit-role').value='';unitRender();}catch(e){err(e);}};
+$('unit-list').onclick=e=>{const btn=e.target.closest('button');if(!btn||!requireDraft())return;let id=btn.dataset.rename||btn.dataset.parent||btn.dataset.stop,isStruct=id?.startsWith('struct:'),rid=isStruct?id.split(':')[1]:null,n=isStruct?currentLayout?.boxes.find(b=>b.id===rid):null,p=isStruct?{anchor:rid,label:n?.roles.join('／')||R41.nodes.find(b=>b.id===rid)?.roles.join('／'),kind:'structure'}:M.profile(state,id);if(!p)return;let next=copy(state);next.orgUnits??={};let o=next.orgUnits[id]||(isStruct?{kind:'structure'}:{});
+ try{if(btn.dataset.rename){let name=prompt('輸入新配置區名稱',p.label||p.unit);if(!name?.trim())return;next.orgUnits[id]={...o,label:name.trim(),unit:name.trim()};if(isStruct){for(const q of M.pList(state).filter(q=>q.unit===p.label)){next.orgUnits[q.id]={...(next.orgUnits[q.id]||{}),unit:name.trim()};for(let a of next.staff)if(M.findProfile(state,a)?.id===q.id){a.orgProfileId=q.id;a.unit=name.trim();}}}else for(let a of next.staff)if(M.findProfile(state,a)?.id===id){a.orgProfileId=id;a.unit=name.trim();}}
+ else if(btn.dataset.parent){let par=$('unit-parent').value;if(par===p.anchor)throw Error('不得隸屬於本身');if(!confirm('將 '+(p.label||p.targetRole)+' 改為隸屬於上方選定的配置區？'))return;next.orgUnits[id]={...o,parentNode:par};M.validateHierarchy(graphFor(next));}
+ else {if(state.staff.some(a=>M.active(a)&&M.findProfile(state,a)?.id===id))throw Error('尚有人員，請先移轉至其他配置區');if(M.hierarchy(state).some(x=>x.parent===p.anchor))throw Error('仍有下屬配置區，請先移轉');if(!confirm('確定停用此配置區？歷史資料不刪除。'))return;next.orgUnits[id]={...o,inactive:true};}
+ apply(next,{name:p.label||p.targetRole,type:'組織架構調整'});unitRender();}catch(e){err(e);}};
+async function loadCloud(epoch=authEpoch){status('雲端讀取中','warn');let a=await EHSCloud.loadAll();if(epoch!==authEpoch||!EHSCloud.isAdminUser())return false;if(!a.meta){actual=true;raw=a;official=M.fromCloud(a);working=M.fromCloud(a);drafts=[];status('雲端無正式資料','warn');$('auth-message').textContent='未自動初始化；請確認既有資料。';}else{raw=a;actual=true;working=M.fromCloud(a);working.changes=working.changes.filter(c=>!c.publishedVersion);let v=a.versions.find(v=>v.version===a.meta.version&&Array.isArray(v.snapshot));official=v?M.fromCloud({meta:{...a.meta,pdfStaffingPlan:v.staffingSnapshot||a.meta.pdfStaffingPlan,pdfTopSummary:v.topSummarySnapshot||a.meta.pdfTopSummary,approvalDate:v.approvalDateSnapshot??a.meta.approvalDate,orgUnits:v.orgUnits||a.meta.orgUnits,orgLayout:v.orgLayout||a.meta.orgLayout},staff:v.snapshot,nodes:v.nodeSnapshot||a.nodes,versions:a.versions,changes:a.changes}):M.fromCloud(a);drafts=a.drafts||[];status('雲端已同步','ok');$('auth-message').textContent='已登入管理者｜正式資料唯讀至發布';}
+ view='official';state=copy(official);draft=null;dirty=false;history=[];future=[];selectedStaff='';selectedBox='';$('login-btn').hidden=true;$('logout-btn').hidden=false;renderAll();}
+function resetDemo(){busy=false;actual=false;raw=null;official=M.demo();working=M.demo();state=copy(official);drafts=[];draft=null;view='official';dirty=false;history=[];future=[];selectedStaff='';selectedBox='';status('匿名示意預覽','warn');$('auth-message').textContent='未登入：僅顯示匿名示意資料';$('login-btn').hidden=false;$('logout-btn').hidden=true;renderAll();}
+$('login-btn').onclick=async()=>{if(!window.EHSCloud?.available){toast('Firebase SDK 未載入，請確認網路後重新整理。');return;}try{await EHSCloud.login();}catch(e){err(e);}};
+$('logout-btn').onclick=async()=>{if(!allowLeave())return;authEpoch++;resetDemo();try{await EHSCloud.logout();}catch(e){err(e);}};
+window.addEventListener('beforeunload',e=>{if(dirty&&actual){e.preventDefault();e.returnValue='';}});
+resetDemo();if(window.EHSCloud?.available)EHSCloud.observeAuth(async user=>{let epoch=++authEpoch;if(EHSCloud.isAdminUser(user)){try{await loadCloud(epoch);}catch(e){if(epoch!==authEpoch)return;resetDemo();status('雲端讀取失敗','warn');$('auth-message').textContent=e.message;}}else{resetDemo();if(user)$('auth-message').textContent='此帳號無管理者權限；僅匿名示意。';}});else status('匿名示意・雲端未連線','warn');
+})();

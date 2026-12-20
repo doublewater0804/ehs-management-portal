@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>安全衛生處組織編制表</title>
-  <link rel="stylesheet" href="styles.css?v=rebuild-r015">
+  <link rel="stylesheet" href="styles.css?v=rebuild-r016">
 </head>
 <body>
 <header class="app-header">
   <div class="header-inner">
     <a class="brand" href="../index.html#general">
       <span class="brand-mark">EHS</span>
-      <span><strong>安全衛生處組織編制管理</strong><small>組織圖・人員管理・版次追蹤｜R0.1.5</small></span>
+      <span><strong>安全衛生處組織編制管理</strong><small>組織圖・人員管理・版次追蹤｜R0.1.6</small></span>
     </a>
     <div class="header-actions">
       <a class="quiet home-link" href="../index.html#general">🏠 EHS 首頁</a><span id="cloud-status" class="status-chip">介面啟動中</span>
@@ -65,7 +65,7 @@
       <div id="workspace" class="chart-workspace">
        <aside id="pending-panel" class="side-panel panel"><div class="side-title"><b>待配置人員</b><button id="toggle-left" class="quiet">收合</button></div><div class="side-body"><input id="pending-search" placeholder="搜尋待配置或在職人員"><div id="pending-list"></div><div id="pending-zone" data-pending="1" class="pending-drop">拖曳至此解除配置</div></div></aside>
        <div id="chart-scroll" class="chart-scroll panel"><div id="org-page" aria-label="組織編制圖"></div></div>
-       <aside id="detail-panel" class="side-panel panel"><div class="side-title"><b>配置異動確認</b><button id="toggle-right" class="quiet">收合</button></div><div class="side-body" id="detail-content"><p class="muted">點選或拖曳人員查看配置。</p></div></aside>
+       <aside id="detail-panel" class="side-panel panel"><div class="side-title"><b>配置異動確認</b><button id="toggle-right" class="quiet">收合</button></div><div class="side-body"><div id="border-controls" class="border-controls" hidden><label for="border-style">圖框線型</label><select id="border-style" disabled><option value="auto">自動判斷</option><option value="solid">實線</option><option value="dashed">虛線</option></select><p id="border-effective" class="muted" aria-live="polite"></p></div><div id="detail-content"><p class="muted">點選或拖曳人員查看配置。</p></div></div></aside>
       </div>
       <div id="org-stats" class="summary-bar panel"></div>
     </section>
@@ -216,9 +216,9 @@
 </form></dialog>
 <div id="toast"  class="toast" hidden></div>
 
-<script src="layout-data.js?v=1.5"></script><script src="model.js?v=1.5"></script><script src="chart.js?v=1.5"></script><script src="excel.js?v=1.5"></script>
+<script src="layout-data.js?v=1.6"></script><script src="model.js?v=1.6"></script><script src="chart.js?v=1.6"></script><script src="excel.js?v=1.6"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js" defer></script>
-<script src="cloud.js?v=1.5" defer></script><script src="app.js?v=1.5" defer></script>
+<script src="cloud.js?v=1.6" defer></script><script src="app.js?v=1.6" defer></script>
 </body></html>

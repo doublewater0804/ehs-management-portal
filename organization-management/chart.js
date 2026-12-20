@@ -8,16 +8,17 @@ const R=(x,y,w,h,extra='')=>'<rect x="'+f(x)+'" y="'+f(y)+'" width="'+f(w)+'" he
 const T=(x,y,t,size=18,extra='')=>'<text x="'+f(x)+'" y="'+f(y)+'" text-anchor="middle" font-size="'+size+'" dominant-baseline="central" '+extra+'>'+esc(t)+'</text>';
 const L=(x1,y1,x2,y2,extra='')=>'<line x1="'+f(x1)+'" y1="'+f(y1)+'" x2="'+f(x2)+'" y2="'+f(y2)+'" stroke="#263238" stroke-width="1.7" '+extra+'/>';
 function textLines(box,lines,top=0,area=box.h){let wrapped=lines.flatMap(x=>M.wrapText(x,box.w));if(!wrapped.length)return '';let y=box.y+top+(area-wrapped.length*M.GEOM.line)/2+M.GEOM.line/2;return wrapped.map((v,i)=>T(box.x+box.w/2,y+i*M.GEOM.line,v,M.GEOM.font)).join('');}
-function card(b,s,l,opts){let p=l.profiles.find(p=>p.id===b.profileId),roles=b.roles,people=b.people,labels=M.cardLabels(b,s,l.profiles);
- // Occupied personnel boxes are classified by actual title versus the configured
- // target title, regardless of slot index, original PDF border or planned quota.
- const roleKey=v=>M.displayRole(v).normalize('NFKC').replace(/\s+/g,'');
- const target=roleKey(p?.targetRole),dashed=b.kind==='structure'?b.rawBorder==='dashed':people.length&&target?people.some(a=>roleKey(a.title)!==target):b.anchor?false:b.rawBorder==='dashed';
- let extra=dashed?'stroke-dasharray="6 4"':'';
+function card(b,s,l,opts,styles,sr){let p=l.profiles.find(p=>p.id===b.profileId),roles=b.roles,people=b.people,labels=M.cardLabels(b,s,l.profiles,sr);
+ const style=styles.get(b.id),extra=style.effective==='dashed'?'stroke-dasharray="6 4"':'';
+ // Adjacent office cells normally share a border. Separate only the mixed-style
+ // shared edge by a narrow visual gap so each independently chosen style is visible.
+ const mixed=q=>q.kind==='office'&&q.id!==b.id&&Math.abs(q.y-b.y)<.01&&styles.get(q.id).effective!==style.effective;
+ const left=b.kind==='office'&&l.boxes.some(q=>mixed(q)&&Math.abs(q.x+q.w-b.x)<.01)?3:0;
+ const right=b.kind==='office'&&l.boxes.some(q=>mixed(q)&&Math.abs(b.x+b.w-q.x)<.01)?3:0;
  let id=esc(b.id), pid=esc(b.profileId||''), selected=opts.selected===b.id||opts.staffId&&people.some(a=>a.id===opts.staffId);
- let out='<g class="chart-box'+(opts.editable?' editable':'')+'" data-box="'+id+'" data-profile="'+pid+'" tabindex="'+(opts.editable?'0':'-1')+'" role="group" aria-label="'+esc((roles.join(' ')||p?.targetRole||'職務')+' '+people.map(a=>a.name).join(' '))+'">';
- out+=R(b.x,b.y,b.w,b.h,extra);
- if(b.kind==='office'){let header=b.header;out+=textLines(b,[roles[0]],0,header)+L(b.x,b.y+header,b.x+b.w,b.y+header);out+=textLines(b,labels,header,b.h-header);}
+ let out='<g class="chart-box'+(opts.editable?' editable':'')+'" data-box="'+id+'" data-profile="'+pid+'" data-border-mode="'+style.mode+'" data-border-effective="'+style.effective+'" tabindex="'+(opts.editable?'0':'-1')+'" role="group" aria-label="'+esc((roles.join(' ')||p?.targetRole||'職務')+' '+people.map(a=>a.name).join(' '))+'">';
+ out+=R(b.x+left,b.y,b.w-left-right,b.h,extra);
+ if(b.kind==='office'){let header=b.header;out+=textLines(b,[roles[0]],0,header)+L(b.x+left,b.y+header,b.x+b.w-right,b.y+header);out+=textLines(b,labels,header,b.h-header);}
  else out+=textLines(b,labels);
  if(selected)out+='<rect x="'+f(b.x+2)+'" y="'+f(b.y+2)+'" width="'+f(b.w-4)+'" height="'+f(b.h-4)+'" fill="none" stroke="#07838d" stroke-width="4" pointer-events="none"/>';
  if(opts.editable&&b.locked)out+=T(b.x+b.w-13,b.y+12,'▣',12,'fill="#087c89"');
@@ -57,7 +58,7 @@ function svg(s,opts={}){let l=M.layout(s),a='<svg xmlns="'+NS+'" role="img" aria
  a+='<rect width="100%" height="100%" fill="white"/>'+T(l.width/2,37,'安全永續　安全衛生處職務分類組織編制表',32,'font-weight="bold"')+T(l.width-170,50,'修訂日期：'+(s.meta.revisionDate||'—'),16)+topTable(s);
  if(opts.draft||s.demo)a+=T(l.width/2,79,s.demo?'匿名示意資料（非正式編制）':'配置草稿（未發布）',19,'fill="#9a6000"');
  a+='<g class="connector-layer">'+l.segments.map(s=>L(...s)).join('')+'</g>';
- a+=l.boxes.map(b=>card(b,s,l,opts)).join('')+bottomTable(l);
+ const styles=new Map(l.boxes.map(b=>[b.id,M.borderStyle(s,b,l.profiles)])),sr=M.staffingRows(s);a+=l.boxes.map(b=>card(b,s,l,opts,styles,sr)).join('')+bottomTable(l);
  a+=T(l.width-105,l.height-6,s.demo?'示意':s.meta.version||'',13);
  return {html:a+'</svg>',layout:l};}
 async function canvas(s,opts={},dpi=105){let r=svg(s,{draft:opts.draft}),scale=Math.min(dpi/72,7500/Math.max(r.layout.width,r.layout.height));let c=document.createElement('canvas');c.width=Math.ceil(r.layout.width*scale);c.height=Math.ceil(r.layout.height*scale);const img=new Image(),url=URL.createObjectURL(new Blob([r.html],{type:'image/svg+xml;charset=utf-8'}));try{await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error('無法產生圖面影像'));img.src=url;});const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(img,0,0,c.width,c.height);return c;}finally{URL.revokeObjectURL(url);}}

@@ -69,7 +69,25 @@ next.layout.__sizes=c;return next;}
 function resetSizes(s){let next=clone(s);if(next.layout)delete next.layout.__sizes;return next;}
 function resizeDrag(s,l,id,dx,dy,edge='both'){let b=l.boxes.find(q=>q.id===id);if(!b)throw Error('方框不存在');const clamp=(v,min,max)=>Math.min(max,Math.max(min,Math.round(v)));return resize(s,l,{scope:'single',id,...(edge!=='height'?{width:clamp(b.w+dx,80,360)}:{}),...(edge!=='width'?{height:clamp(b.h-(b.header||0)+dy,40,400)}:{})});}
 function wrapText(text,width){const max=Math.max(1,Math.floor((width-2*GEOM.pad)/GEOM.font));let out=[],line='';for(const c of [...str(text)]){if(line.length>=max){out.push(line);line='';}line+=c;}if(line)out.push(line);return out;}
-function cardLabels(b,s,ps=pList(s),sr=staffingRows(s)){const p=ps.find(p=>p.id===b.profileId),roles=b.roles,people=b.people,contract=p?.id==='mailiao-contract'&&b.anchor;let a=[...new Set((b.kind==='office'?(roles.slice(1).length?roles.slice(1):[p?.targetRole]):b.anchor||b.kind==='structure'?roles.slice():people.length?[people[0].title||roles[0]]:roles.slice()).map(displayRole))];if(b.planned!=null){let row=sr.find(r=>r.fieldId===p?.staffingFieldId),n=row?.current??s.staff.filter(x=>active(x)&&findProfile(s,x)?.id===p?.id).length;a.push('計'+b.planned+'人('+n+')');}for(const x of people){if(!contract&&b.anchor&&x.title&&displayRole(x.title)!==p?.targetRole&&!roles.includes(displayRole(x.title))&&!a.includes(displayRole(x.title)))a.push(displayRole(x.title));a.push(x.name);if(!contract){if(x.education)a.push(x.education);if(x.joinMonth)a.push(x.joinMonth);}}return a.filter(x=>str(x));}
+// Match the formal reporting appointment for supervisor profiles, and the
+// actual job title for ordinary roles. Presentation is separate from headcount.
+const roleKey=v=>displayRole(v).normalize('NFKC').replace(/\s+/g,'');
+const supervisorProfile=p=>!!str(p?.supervisorRole)&&str(p.supervisorRole)!=='無'&&str(p.supervisorRole)!=='儲備主管';
+const supervisorMatches=(p,a)=>supervisorProfile(p)&&str(a.supervisorRole)===str(p.supervisorRole);
+const titleMatches=(p,a)=>!!roleKey(p?.targetRole)&&roleKey(a.title)===roleKey(p.targetRole);
+function borderStyle(s,b,ps=pList(s)){
+ const p=ps.find(q=>q.id===b.profileId),people=b.people||[],saved=s.layout?.__borders?.[b.id],mode=['solid','dashed'].includes(saved)?saved:'auto';
+ const automatic=b.kind==='structure'?(b.rawBorder==='dashed'?'dashed':'solid'):people.length&&(supervisorProfile(p)||roleKey(p?.targetRole))?(people.every(a=>supervisorProfile(p)?supervisorMatches(p,a):titleMatches(p,a))?'solid':'dashed'):b.anchor?'solid':b.rawBorder==='dashed'?'dashed':'solid';
+ return {mode,automatic,effective:mode==='auto'?automatic:mode};
+}
+function setBorderStyle(s,l,id,mode){
+ if(!['auto','solid','dashed'].includes(mode)||!l?.boxes.some(b=>b.id===id))throw Error('請選擇有效的方框及線型。');
+ const next=clone(s);next.layout??={};const borders={...(next.layout.__borders||{})};
+ if(mode==='auto')delete borders[id];else borders[id]=mode;
+ if(Object.keys(borders).length)next.layout.__borders=borders;else delete next.layout.__borders;
+ return next;
+}
+function cardLabels(b,s,ps=pList(s),sr=staffingRows(s)){const p=ps.find(p=>p.id===b.profileId),roles=b.roles,people=b.people,contract=p?.id==='mailiao-contract'&&b.anchor;let a=[...new Set((b.kind==='office'?(roles.slice(1).length?roles.slice(1):[p?.targetRole]):b.anchor||b.kind==='structure'?roles.slice():people.length?[supervisorMatches(p,people[0])?p.targetRole:people[0].title||roles[0]]:roles.slice()).map(displayRole))];if(b.planned!=null){let row=sr.find(r=>r.fieldId===p?.staffingFieldId),n=row?.current??s.staff.filter(x=>active(x)&&findProfile(s,x)?.id===p?.id).length;a.push('計'+b.planned+'人('+n+')');}for(const x of people){if(!contract&&b.anchor&&!supervisorMatches(p,x)&&x.title&&displayRole(x.title)!==p?.targetRole&&!roles.includes(displayRole(x.title))&&!a.includes(displayRole(x.title)))a.push(displayRole(x.title));a.push(x.name);if(!contract){if(x.education)a.push(x.education);if(x.joinMonth)a.push(x.joinMonth);}}return a.filter(x=>str(x));}
 function snapPosition(l,b,x,y){if(b.kind==='office'){const row=l.gridRows.reduce((a,q)=>Math.abs(q.y-y)<Math.abs(a.y-y)?q:a,l.gridRows[0]);const X=b.x+Math.round((x-b.x)/b.w)*b.w;return {x:X,y:row.y,gridRow:row.key,center:X+b.w/2};}const centers=[...new Set(l.boxes.filter(q=>q.kind!=='office').map(q=>q.x+q.w/2))],rows=l.gridRows.filter(r=>r.height>=b.h);let cx=centers.reduce((a,c)=>Math.abs(c-(x+b.w/2))<Math.abs(a-(x+b.w/2))?c:a,b.x+b.w/2);let row=rows.reduce((a,r)=>Math.abs(r.y-y)<Math.abs(a.y-y)?r:a,rows.find(r=>r.key===b.gridRow)||rows[0]);return {x:cx-b.w/2,y:row.y,gridRow:row.key,center:cx};}
 
 function layout(s){
@@ -183,6 +201,6 @@ if(old){let fields={};for(const k of ['education','joinMonth'])if(!str(old[k])&&
 if(!active(a)||(s.versions||[]).some(v=>Array.isArray(v.snapshot)&&v.snapshot.some(x=>(x.id===a.id||str(x.name)===str(a.name))&&!active(x))))return {id:a.id,name:a.name,action:'skip',reason:'歷史有離職或刪除紀錄，不新增'};
 return {id:a.id,name:a.name,action:'add',item:clone(a),reason:'R41 歷史人員，須確認仍在職後勾選'};});return rows;}
 function applyMigration(s,file,selected){let next=clone(s),rows=migrationPlan(s,file),added=0,filled=0;for(const r of rows){if(!selected.includes(r.id))continue;if(r.action==='add'){next.staff.push(hydrate(r.item));added++;}else if(r.action==='fill'){Object.assign(next.staff.find(x=>x.id===r.id),r.fields);filled++;}}return {state:normalizeState(next),added,filled};}
-return {normalizeState,displayRole,managerRole,staffStatusLabel,staffStatus,duplicateCandidates,matchImport,sizeGroups,groupOf,requested,resize,resizeDrag,resetSizes,migrationPlan,applyMigration,clone,uid,active,classify,pList,profile,findProfile,hydrate,fromCloud,demo,snapshot,planMap,counts,staffingRows,move,layout,overlaps,validateHierarchy,hierarchy,structural,GEOM,wrapText,cardLabels,snapPosition};
+return {normalizeState,displayRole,managerRole,borderStyle,setBorderStyle,staffStatusLabel,staffStatus,duplicateCandidates,matchImport,sizeGroups,groupOf,requested,resize,resizeDrag,resetSizes,migrationPlan,applyMigration,clone,uid,active,classify,pList,profile,findProfile,hydrate,fromCloud,demo,snapshot,planMap,counts,staffingRows,move,layout,overlaps,validateHierarchy,hierarchy,structural,GEOM,wrapText,cardLabels,snapPosition};
 })();
 if(typeof module!=='undefined')module.exports=OrgModel;

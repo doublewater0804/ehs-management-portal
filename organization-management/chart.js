@@ -7,25 +7,19 @@ const f=n=>round(n);
 const R=(x,y,w,h,extra='')=>'<rect x="'+f(x)+'" y="'+f(y)+'" width="'+f(w)+'" height="'+f(h)+'" fill="white" stroke="#17202a" stroke-width="1.6" '+extra+'/>';
 const T=(x,y,t,size=18,extra='')=>'<text x="'+f(x)+'" y="'+f(y)+'" text-anchor="middle" font-size="'+size+'" dominant-baseline="central" '+extra+'>'+esc(t)+'</text>';
 const L=(x1,y1,x2,y2,extra='')=>'<line x1="'+f(x1)+'" y1="'+f(y1)+'" x2="'+f(x2)+'" y2="'+f(y2)+'" stroke="#263238" stroke-width="1.7" '+extra+'/>';
-function wrap(text,max){let a=[...String(text||'')],out=[];for(let i=0;i<a.length;i+=max)out.push(a.slice(i,i+max).join(''));return out;}
-function textLines(box,lines,top=0,area=box.h){lines=lines.filter(x=>x!==''&&x!=null);if(!lines.length)return '';let font=box.w>175?18:16.5,max=Math.max(6,Math.floor((box.w-10)/font));
- let wrapped=lines.flatMap(x=>wrap(x,max));let size=Math.min(font,(area-10)/Math.max(1,wrapped.length)/1.18),step=size*1.19;size=Math.max(7,size);step=(area-8)/Math.max(1,wrapped.length);let y=box.y+top+4+step/2;return wrapped.map((v,i)=>T(box.x+box.w/2,y+i*step,v,round(size))).join('');}
-function card(b,s,l,opts){let p=l.profiles.find(p=>p.id===b.profileId), roles=b.roles.slice(), people=b.people, title=roles.join(' / '),labels=[];let contract=p?.id==='mailiao-contract'&&b.anchor;
- if(b.kind==='office'){labels=roles.slice(1);if(!labels.length&&p)labels=[p.targetRole];}
- else if(b.anchor||b.kind==='structure')labels=roles.slice();else if(people.length)labels=[people[0].title||roles[0]];else labels=roles.slice();
- if(b.planned!=null){let row=M.staffingRows(s).find(r=>r.fieldId===p?.staffingFieldId);let current=row?.current??s.staff.filter(a=>M.active(a)&&M.findProfile(s,a)?.id===p?.id).length;labels.push('計'+b.planned+'人('+current+')');}
- for(let a of people){if(!contract&&b.anchor&&a.title&&a.title!==p?.targetRole&&!roles.includes(a.title)&&!labels.includes(a.title))labels.push(a.title);labels.push(a.name);if(!contract){if(a.education)labels.push(a.education);if(a.joinMonth)labels.push(a.joinMonth);}}
- if(!labels.length)labels=[title];
+function textLines(box,lines,top=0,area=box.h){let wrapped=lines.flatMap(x=>M.wrapText(x,box.w));if(!wrapped.length)return '';let y=box.y+top+(area-wrapped.length*M.GEOM.line)/2+M.GEOM.line/2;return wrapped.map((v,i)=>T(box.x+box.w/2,y+i*M.GEOM.line,v,M.GEOM.font)).join('');}
+function card(b,s,l,opts){let p=l.profiles.find(p=>p.id===b.profileId),roles=b.roles,people=b.people,labels=M.cardLabels(b,s,l.profiles);
  const dashed=b.rawBorder==='dashed'||people.some(p=>p.supervisorRole==='儲備主管')&&!b.anchor;let extra=dashed?'stroke-dasharray="6 4"':'';
  let id=esc(b.id), pid=esc(b.profileId||''), selected=opts.selected===b.id||opts.staffId&&people.some(a=>a.id===opts.staffId);
  let out='<g class="chart-box'+(opts.editable?' editable':'')+'" data-box="'+id+'" data-profile="'+pid+'" tabindex="'+(opts.editable?'0':'-1')+'" role="group" aria-label="'+esc((roles.join(' ')||p?.targetRole||'職務')+' '+people.map(a=>a.name).join(' '))+'">';
  out+=R(b.x,b.y,b.w,b.h,extra);
- if(b.kind==='office'){let header=57;out+=T(b.x+b.w/2,b.y+header/2,roles[0],17)+L(b.x,b.y+header,b.x+b.w,b.y+header);out+=textLines(b,labels,header,b.h-header);}
+ if(b.kind==='office'){let header=b.header;out+=textLines(b,[roles[0]],0,header)+L(b.x,b.y+header,b.x+b.w,b.y+header);out+=textLines(b,labels,header,b.h-header);}
  else out+=textLines(b,labels);
  if(selected)out+='<rect x="'+f(b.x+2)+'" y="'+f(b.y+2)+'" width="'+f(b.w-4)+'" height="'+f(b.h-4)+'" fill="none" stroke="#07838d" stroke-width="4" pointer-events="none"/>';
  if(opts.editable&&b.locked)out+=T(b.x+b.w-13,b.y+12,'▣',12,'fill="#087c89"');
  // Transparent member-specific hit rectangles allow exact selection of stacked contract staff.
- if(opts.editable&&people.length){let top=b.kind==='office'?57:0,portion=(b.h-top)/people.length;for(let i=0;i<people.length;i++)out+='<rect data-person="'+esc(people[i].id)+'" x="'+f(b.x)+'" y="'+f(b.y+top+i*portion)+'" width="'+f(b.w)+'" height="'+f(portion)+'" fill="transparent" stroke="none" aria-label="'+esc(people[i].name)+'"/>';}
+ if(opts.editable&&people.length){let top=b.kind==='office'?b.header:0,portion=(b.h-top)/people.length;for(let i=0;i<people.length;i++)out+='<rect data-person="'+esc(people[i].id)+'" x="'+f(b.x)+'" y="'+f(b.y+top+i*portion)+'" width="'+f(b.w)+'" height="'+f(portion)+'" fill="transparent" stroke="none" aria-label="'+esc(people[i].name)+'"/>';}
+ if(opts.editable&&opts.resize&&opts.selected===b.id&&!b.locked){for(const [edge,x,y,w,h,cursor] of [['width',b.x+b.w-5,b.y+b.h/2-10,10,20,'ew-resize'],['height',b.x+b.w/2-10,b.y+b.h-5,20,10,'ns-resize'],['both',b.x+b.w-7,b.y+b.h-7,14,14,'nwse-resize']])out+='<rect data-resize="'+edge+'" aria-label="拖曳調整尺寸" x="'+f(x)+'" y="'+f(y)+'" width="'+w+'" height="'+h+'" rx="1" fill="#087c89" stroke="white" stroke-width="1.5" style="cursor:'+cursor+';touch-action:none"/>';}
  return out+'</g>';}
 function topTable(s){const t=s.meta.pdfTopSummary||{},male=Number(t.male)||0,female=Number(t.female)||0,out=Number(t.outsource)||0,x=66.5,y=28.3,cw=53,h=28;
  let a=R(x,y,cw*6,h*5);for(let i=1;i<5;i++)a+=L(x,y+i*h,x+cw*6,y+i*h);

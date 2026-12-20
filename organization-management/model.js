@@ -40,6 +40,28 @@ Object.assign(a,setAssignment(a,dst,dynamicTarget?'':node||dst?.anchor));a.orgFo
 function validateHierarchy(nodes){const map=new Map(nodes.map(n=>[n.id,n]));if(map.size!==nodes.length)throw Error('組織識別碼重複');for(const n of nodes){let seen=new Set([n.id]),parent=n.parent;while(parent){if(seen.has(parent))throw Error('不得形成循環隸屬');if(!map.has(parent))throw Error('上層組織不存在');seen.add(parent);parent=map.get(parent).parent;}}return true;}
 function hierarchy(s){let p=pList(s),all=[...new Set([...Object.keys(baseParent),...p.map(x=>x.anchor)])].filter(id=>!(s.orgUnits||{})['struct:'+id]?.inactive&&!D.profiles.some(q=>q.anchor===id&&!profile(s,q.id)));return all.map(id=>({id,parent:(s.orgUnits||{})['struct:'+id]?.parentNode||p.find(q=>q.anchor===id)?.parentNode||baseParent[id]||null})).map(n=>({...n,parent:n.parent&&all.includes(n.parent)?n.parent:null}));}
 function overlaps(bs){let out=[];for(let i=0;i<bs.length;i++)for(let j=i+1;j<bs.length;j++){let a=bs[i],b=bs[j];if(a.x<b.x+b.w-.05&&a.x+a.w>b.x+.05&&a.y<b.y+b.h-.05&&a.y+a.h>b.y+.05)out.push([a.id,b.id]);}return out;}
+
+const GEOM={width:140,minHeight:116,font:16,line:20,pad:10,gap:32,officeHeader:55};
+const rowGroups=[['1'],['2','3'],['4','5','6','7','8'],['9','10','11','13','14',...office],['26','27','28','29','30','31','32','33'],['34','35','36','37','38','39','40','41','42','43','44','45','46','47','48'],['49','50','51','52','53','54','55','56','57','58','59'],['60','61','62','63','64','65'],['66','67','68','69'],['70','71'],['72']];
+const rowMap=Object.fromEntries(rowGroups.flatMap((xs,i)=>xs.map(x=>[x,i])));
+const laneGroups=[[197,'6','13','27','34'],[469,'7','14','26'],[389,'39','58'],[540,'44','59','63','68'],[782,'8','11'],[699,'42','56','62'],[860,'43','57','61','66','70'],[1041,'10','48','55','60','67','71','72'],[1201,'33','45','53','64','69'],[1361,'31','46','54'],[1492,'32'],[1602,'30'],[1544,'47','50'],[1575,'1','4','9'],[1731,'28','40','51','65'],[1888,'29','41','52'],[1168,'2'],[2429.5,'3','5']];
+const officeWidth=156,officeLeft=1961.5;
+const centerMap=Object.fromEntries([...laneGroups.flatMap(([x,...ids])=>ids.map(id=>[id,x])),...office.flatMap((id,i)=>[[id,officeLeft+(i+.5)*officeWidth]])]);
+for(const [parent,...ids] of [['22','37'],['24','38','49'],['25','36'],['23','35']])for(const id of ids)centerMap[id]=centerMap[parent];
+const sizeGroups={normal:{label:'一般人員／職務框',width:140,height:140},department:{label:'組織單位（虛線）',width:104,height:70},office:{label:'處務室六格',width:156,height:140,header:55},regional:{label:'廠區／處務室標題',width:196,height:58},executive:{label:'處長／副處長',width:196,height:112},contract:{label:'定期契約人員',width:140,height:120}};
+const groupOf=b=>b.kind==='office'?'office':b.kind==='structure'?(b.baseRow===2?'regional':'department'):b.kind==='executive'?'executive':b.kind==='contract'?'contract':'normal';
+const sizeConfig=s=>s.layout?.__sizes||{};
+function requested(s,b){let group=groupOf(b),base={...sizeGroups[group]};if(group==='executive'&&b.id==='1')base.width=212;let cfg=sizeConfig(s),g=cfg.groups?.[group],one=group==='office'?null:cfg.boxes?.[b.id],ret={...base};for(const row of [g,one])for(const [k,lo,hi] of [['width',80,360],['height',40,400],['header',30,160]])if(Number.isFinite(row?.[k])&&row[k]>=lo&&row[k]<=hi)ret[k]=row[k];return ret;}
+function resize(s,l,opt){const {scope,id,group}=opt,b=l.boxes.find(x=>x.id===id);if(!['group','single','row'].includes(scope)||scope!=='group'&&!b||scope==='group'&&!Object.hasOwn(sizeGroups,group))throw Error('請選擇有效的尺寸調整範圍');let patch={};for(const [k,lo,hi] of [['width',80,360],['height',40,400],['header',30,160]])if(opt[k]!==undefined){let n=Number(opt[k]);if(!Number.isFinite(n)||n<lo||n>hi)throw Error('尺寸超出範圍：'+k+' '+lo+'–'+hi);patch[k]=Math.round(n);}if(!Object.keys(patch).length)throw Error('沒有尺寸變更');let next=clone(s);next.layout??={};let c=clone(sizeConfig(next));c.groups??={};c.boxes??={};let target=scope==='group'?group:groupOf(b);
+if(scope==='group'||target==='office'){c.groups[target]={...c.groups[target],...patch};for(const q of l.boxes.filter(q=>groupOf(q)===target)){if(c.boxes[q.id])for(const k of Object.keys(patch))delete c.boxes[q.id][k];}}
+else for(const q of (scope==='row'?l.boxes.filter(q=>q.gridRow===b.gridRow&&q.kind!=='office'):[b]))c.boxes[q.id]={...c.boxes[q.id],...patch};
+next.layout.__sizes=c;return next;}
+function resetSizes(s){let next=clone(s);if(next.layout)delete next.layout.__sizes;return next;}
+function resizeDrag(s,l,id,dx,dy,edge='both'){let b=l.boxes.find(q=>q.id===id);if(!b)throw Error('方框不存在');const clamp=(v,min,max)=>Math.min(max,Math.max(min,Math.round(v)));return resize(s,l,{scope:'single',id,...(edge!=='height'?{width:clamp(b.w+dx,80,360)}:{}),...(edge!=='width'?{height:clamp(b.h-(b.header||0)+dy,40,400)}:{})});}
+function wrapText(text,width){const max=Math.max(1,Math.floor((width-2*GEOM.pad)/GEOM.font));let out=[],line='';for(const c of [...str(text)]){if(line.length>=max){out.push(line);line='';}line+=c;}if(line)out.push(line);return out;}
+function cardLabels(b,s,ps=pList(s),sr=staffingRows(s)){const p=ps.find(p=>p.id===b.profileId),roles=b.roles,people=b.people,contract=p?.id==='mailiao-contract'&&b.anchor;let a=b.kind==='office'?(roles.slice(1).length?roles.slice(1):[p?.targetRole]):b.anchor||b.kind==='structure'?roles.slice():people.length?[people[0].title||roles[0]]:roles.slice();if(b.planned!=null){let row=sr.find(r=>r.fieldId===p?.staffingFieldId),n=row?.current??s.staff.filter(x=>active(x)&&findProfile(s,x)?.id===p?.id).length;a.push('計'+b.planned+'人('+n+')');}for(const x of people){if(!contract&&b.anchor&&x.title&&x.title!==p?.targetRole&&!roles.includes(x.title)&&!a.includes(x.title))a.push(x.title);a.push(x.name);if(!contract){if(x.education)a.push(x.education);if(x.joinMonth)a.push(x.joinMonth);}}return a.filter(x=>str(x));}
+function snapPosition(l,b,x,y){if(b.kind==='office'){const row=l.gridRows.reduce((a,q)=>Math.abs(q.y-y)<Math.abs(a.y-y)?q:a,l.gridRows[0]);const X=b.x+Math.round((x-b.x)/b.w)*b.w;return {x:X,y:row.y,gridRow:row.key,center:X+b.w/2};}const centers=[...new Set(l.boxes.filter(q=>q.kind!=='office').map(q=>q.x+q.w/2))],rows=l.gridRows.filter(r=>r.height>=b.h);let cx=centers.reduce((a,c)=>Math.abs(c-(x+b.w/2))<Math.abs(a-(x+b.w/2))?c:a,b.x+b.w/2);let row=rows.reduce((a,r)=>Math.abs(r.y-y)<Math.abs(a.y-y)?r:a,rows.find(r=>r.key===b.gridRow)||rows[0]);return {x:cx-b.w/2,y:row.y,gridRow:row.key,center:cx};}
+
 function layout(s){
 const ps=pList(s), byP=Object.fromEntries(ps.map(p=>[p.id,[]])),unassigned=[];
 for(const a of s.staff.filter(active)){let p=findProfile(s,a);if(p)byP[p.id].push(a);else unassigned.push(a);}
@@ -54,38 +76,51 @@ for(const p of ps){let list=byP[p.id].slice().sort(orders),anchor=p.anchor||'cus
  pSeq[p.id]=[anchor,...secondary.filter(x=>staffFor[x]?.length),...seq.filter(x=>x.startsWith('extra:'))];
 }
 const hiddenOther=new Set(D.profiles.flatMap(p=>p.others||[]));const bs=[];
-const fixRows={'3':212.59,'4':360.3,'5':360.3,'6':360.3,'7':360.3,'8':360.3,'9':472,'11':472,'13':478.75,'14':478.75,'20':479.1,'21':479.1,'22':479.1,'23':479.1,'24':479.1,'25':479.1,'28':642,'29':642,'30':642,'31':642,'32':642,'33':642,'35':770,'36':770,'37':770,'38':770,'39':770,'40':770,'41':770,'42':770,'43':770,'44':770,'45':770,'46':770,'47':770,'48':770,'50':926,'51':926,'52':926,'53':926,'54':926,'55':926,'56':926,'57':926,'58':926,'59':926};
-const topCenters={'1':rawMid(baseRaw['4'])};
-const inactiveAnchors=new Set(D.profiles.filter(p=>!profile(s,p.id)).map(p=>p.anchor));
-const make=(n)=>{
-let id=n.id,struct=s.orgUnits?.['struct:'+id],people=staffFor[id]||[],p=profile(s,owner[id]||anchorMap.get(id)?.id),r=n.box,x=r[0],y=fixRows[id]??r[1],w=r[2]-r[0],h=r[3]-r[1],roles=n.roles.slice(),kind=p?'job':'structure';
-if((inactiveAnchors.has(id)||struct?.inactive)&&!people.length)return null;if(struct?.label)roles=[struct.label,...roles.slice(1)];
-if(officeOld.has(id))return null;
-if(hiddenOther.has(id)&&!people.length&&!anchorMap.has(id))return null;
-if(id==='26'&&!people.length)return null;
-if(topCenters[id])x=topCenters[id]-w/2;
-if(office.includes(id)){let k=office.indexOf(id);x=1961.5+k*(859/6);w=859/6;y=479.1;h=263;kind='office';}
-else if(p&&Number(id)>=9&&id!=='72'&&!['9','10','11'].includes(id)){if(w<180&&w>120){x+=w/2-69;w=138;} h=people.length?Math.max(110,Math.min(132,h)):Math.max(74,Math.min(126,h));}
-if(id==='72'){h=Math.max(h,65+people.length*28);}
-if(p?.label&&p.label!==known[p.id]?.label)roles=[p.label,...roles.slice(1)];
-return {id,rawId:id,x,y,w,h,kind,roles,people,profileId:p?.id||null,rawBorder:n.border,planned:p&&p.anchor===id?Number(planMap(s)[p.staffingFieldId]??p.planned??1):null,anchor:p?.anchor===id,locked:!!s.layout?.[id]?.locked};
-};
+const inactiveAnchors=new Set(D.profiles.filter(p=>!profile(s,p.id)).map(p=>p.anchor)),sr=staffingRows(s);
+const make=n=>{let id=n.id,struct=s.orgUnits?.['struct:'+id],people=staffFor[id]||[],p=profile(s,owner[id]||anchorMap.get(id)?.id),roles=n.roles.slice();
+if((inactiveAnchors.has(id)||struct?.inactive)&&!people.length||officeOld.has(id)||hiddenOther.has(id)&&!people.length&&!anchorMap.has(id)||id==='26'&&!people.length)return null;
+if(struct?.label)roles=[struct.label,...roles.slice(1)];if(p?.label&&p.label!==known[p.id]?.label)roles=[p.label,...roles.slice(1)];
+const kind=office.includes(id)?'office':['1','2','3'].includes(id)?'executive':id==='72'?'contract':!p?'structure':'job';
+const w=kind==='office'?officeWidth:kind==='executive'?(id==='1'?212:196):kind==='structure'?(rowMap[id]===2?196:96):kind==='contract'?140:GEOM.width;
+let b={id,rawId:id,c:centerMap[id]??rawMid(n),baseRow:rowMap[id],w,kind,roles,people,profileId:p?.id||null,rawBorder:n.border,planned:p&&p.anchor===id?Number(planMap(s)[p.staffingFieldId]??p.planned??1):null,anchor:p?.anchor===id,locked:!!s.layout?.[id]?.locked};b.w=requested(s,b).width;return b;};
 for(const n of D.nodes){let b=make(n);if(b)bs.push(b);}
-for(const p of ps.filter(p=>!baseRaw[p.anchor])){let id=p.anchor||'custom:'+p.id, parent=bs.find(b=>b.id===p.parentNode)||bs.find(b=>b.id==='4');let x=parent?.x||1500,y=(parent?.y||700)+(parent?.h||100)+40;bs.push({id,rawId:id,x,y,w:168,h:126,kind:'job',roles:[p.label||p.targetRole],people:staffFor[id]||[],profileId:p.id,anchor:true,planned:Number(p.planned)||0,rawBorder:'solid'});}
-for(const p of ps){let xs=extras.filter(e=>e.pid===p.id);if(!xs.length)continue;let prev=bs.filter(b=>pSeq[p.id].includes(b.id)).sort((a,b)=>a.y-b.y).at(-1);if(!prev)continue;for(const e of xs){let b={id:e.id,rawId:'',x:prev.x+prev.w/2-69,y:prev.y+prev.h+26,w:138,h:110,kind:'person',roles:[staffFor[e.id][0].title],people:staffFor[e.id],profileId:p.id,rawBorder:'dashed'};bs.push(b);prev=b;}}
-for(const b of bs){let v=s.layout?.[b.id];if(v&&Number.isFinite(v.x)&&Number.isFinite(v.y)){b.x=Math.max(12,v.x);b.y=Math.max(105,v.y);b.manual=true;b.locked=!!v.locked;}}
- // Local downward sweep. Locked/manual objects take precedence; preserve baseline coordinates whenever possible.
-const placed=[];let priority=bs.slice().sort((a,b)=>Number(b.locked)-Number(a.locked)||a.y-b.y||a.x-b.x);
-for(const b of priority){let n=0;while(n++<200){let hit=placed.filter(a=>a.x<b.x+b.w-.08&&a.x+a.w>b.x+.08&&a.y<b.y+b.h-.08&&a.y+a.h>b.y+.08);if(!hit.length)break;b.y=Math.max(...hit.map(a=>a.y+a.h+18));}placed.push(b);}
-let height=Math.max(D.page.height,Math.max(...bs.map(b=>b.y+b.h),1400)+330);let width=Math.max(D.page.width,...bs.map(b=>b.x+b.w+24));let byId=Object.fromEntries(bs.map(b=>[b.id,b]));
+const extRows=new Map(),newRow=(after,c,w)=>{let rows=extRows.get(after)||[];let i=rows.findIndex(items=>items.every(b=>Math.abs(b.c-c)>=(b.w+w)/2+12));if(i<0){i=rows.length;rows.push([]);}extRows.set(after,rows);return {i,items:rows[i]};};
+for(const p of ps.filter(p=>!baseRaw[p.anchor])){const id=p.anchor||'custom:'+p.id,parent=bs.find(b=>b.id===p.parentNode)||bs.find(b=>b.id==='4'),c=parent?.c||1575,after=Math.max(parent?.baseRow??2,parent?.kind==='office'?4:0),r=newRow(after,c,requested(s,{id,kind:'job'}).width),b={id,rawId:id,c,baseRow:after,extraRow:r.i,w:requested(s,{id,kind:'job'}).width,kind:'job',roles:[p.label||p.targetRole],people:staffFor[id]||[],profileId:p.id,anchor:true,planned:Number(p.planned)||0,rawBorder:'solid'};bs.push(b);r.items.push(b);}
+for(const p of ps){let xs=extras.filter(e=>e.pid===p.id);if(!xs.length)continue;let prev=bs.filter(b=>pSeq[p.id].includes(b.id)).sort((a,b)=>a.baseRow-b.baseRow||((a.extraRow??-1)-(b.extraRow??-1))).at(-1);if(!prev)continue;let after=Math.max(prev.baseRow,prev.kind==='office'?4:0);for(const e of xs){let r=newRow(after,prev.c,requested(s,{id:e.id,kind:'person'}).width),b={id:e.id,rawId:'',c:prev.c,baseRow:after,extraRow:r.i,w:requested(s,{id:e.id,kind:'person'}).width,kind:'person',roles:[staffFor[e.id][0].title],people:staffFor[e.id],profileId:p.id,rawBorder:'dashed'};bs.push(b);r.items.push(b);prev=b;}}
+// Expand shared horizontal lanes only as far as needed; the six office cells remain a contiguous group.
+const officeCenters=office.map(id=>centerMap[id]),officeLane=c=>officeCenters.findIndex(x=>Math.abs(x-c)<.001),leftBoxes=bs.filter(b=>b.kind!=='office'&&officeLane(b.c)<0&&b.c<officeLeft);
+let stretch=1;
+for(let i=0;i<leftBoxes.length;i++)for(let j=i+1;j<leftBoxes.length;j++){const a=leftBoxes[i],b=leftBoxes[j];if(a.baseRow!==b.baseRow||a.extraRow!==b.extraRow)continue;let d=Math.abs(a.c-b.c);if(d>.01)stretch=Math.max(stretch,(a.w+b.w+16)/(2*d));}
+const scaleX=c=>197+(c-197)*stretch,officeW=Math.max(requested(s,{kind:'office'}).width,...bs.filter(b=>b.kind!=='office'&&officeLane(b.c)>=0).map(b=>b.w+12)),officeX=Math.max(scaleX(officeLeft),...leftBoxes.map(b=>scaleX(b.c)+b.w/2+8));
+for(const b of bs){let lane=officeLane(b.c);if(b.kind==='office'){b.c=officeX+(lane+.5)*officeW;b.w=officeW;}else if(lane>=0)b.c=officeX+(lane+.5)*officeW;else if(b.id==='3'||b.id==='5'||b.c===2429.5)b.c=officeX+3*officeW;else b.c=scaleX(b.c);}
+const needed=b=>cardLabels(b,s,ps,sr).flatMap(t=>wrapText(t,b.w)).length*GEOM.line+2*GEOM.pad;
+const normals=bs.filter(b=>groupOf(b)==='normal'),cfg=sizeConfig(s),normalDefault=requested(s,{kind:'job'}).height;
+const standardH=Math.max(normalDefault,...normals.filter(b=>!cfg.boxes?.[b.id]?.height).map(needed));
+const officeCells=bs.filter(b=>b.kind==='office'),officeHeader=Math.max(requested(s,{kind:'office'}).header,...officeCells.map(b=>wrapText(b.roles[0],b.w).length*GEOM.line+2*GEOM.pad)),officeBody=Math.max(requested(s,{kind:'office'}).height,...officeCells.map(needed));
+const executiveH=Math.max(requested(s,{kind:'executive'}).height,...bs.filter(b=>groupOf(b)==='executive'&&!cfg.boxes?.[b.id]?.height).map(needed));
+const regionalH=Math.max(requested(s,{kind:'structure',baseRow:2}).height,...bs.filter(b=>groupOf(b)==='regional'&&!cfg.boxes?.[b.id]?.height).map(needed));
+const departmentH=Math.max(requested(s,{kind:'structure',baseRow:4}).height,...bs.filter(b=>groupOf(b)==='department'&&!cfg.boxes?.[b.id]?.height).map(needed));
+// Explicit single/row heights may differ; only the shared row origin and next row's clearance are coupled.
+for(const b of bs){let g=groupOf(b),over=cfg.boxes?.[b.id]?.height,req=requested(s,b).height;b.h=g==='office'?officeHeader+officeBody:Math.max(needed(b),over?req:g==='normal'?standardH:g==='department'?departmentH:g==='regional'?regionalH:g==='executive'?executiveH:req);if(g==='office')b.header=officeHeader;}
+let gridRows=[],y=112;
+for(let i=0;i<rowGroups.length;i++){const members=bs.filter(b=>b.baseRow===i&&b.extraRow==null&&b.kind!=='office');let h=Math.max(35,...members.map(b=>b.h));if(i===4&&officeCells.length){const start=gridRows.find(r=>r.key==='3');h=Math.max(h,start.y+officeHeader+officeBody-y);}
+gridRows.push({key:String(i),y,height:h});y+=h+GEOM.gap;
+for(let j=0;j<(extRows.get(i)||[]).length;j++){let items=extRows.get(i)[j],height=Math.max(35,...items.map(b=>b.h));gridRows.push({key:i+':'+j,y,height});y+=height+GEOM.gap;}}
+const getRow=b=>gridRows.find(r=>r.key===String(b.baseRow)+(b.extraRow==null?'':':'+b.extraRow));
+for(const b of bs){let r=getRow(b);b.gridRow=r.key;b.x=b.c-b.w/2;b.y=r.y;}
+const layoutWarnings=[];
+const officeBoxes=office.map(id=>bs.find(b=>b.id===id)).filter(Boolean),officeAnchor=officeBoxes[0],ov=officeAnchor&&s.layout?.[officeAnchor.id];
+if(ov&&Number.isFinite(ov.x)&&Number.isFinite(ov.y)){let old=officeBoxes.map(b=>({b,x:b.x,y:b.y,gridRow:b.gridRow})),pos=Number.isFinite(ov.center)&&gridRows.some(r=>r.key===ov.gridRow)?{x:ov.center-officeAnchor.w/2,y:gridRows.find(r=>r.key===ov.gridRow).y,gridRow:ov.gridRow}:snapPosition({boxes:bs,gridRows},officeAnchor,ov.x,ov.y),dx=pos.x-officeAnchor.x,dy=pos.y-officeAnchor.y;for(const b of officeBoxes){b.x+=dx;b.y+=dy;b.gridRow=pos.gridRow;}if(officeBoxes.some(b=>b.x<12)||overlaps(bs).length){for(const o of old)Object.assign(o.b,{x:o.x,y:o.y,gridRow:o.gridRow});if(ov.gridRow!==undefined)layoutWarnings.push('處務室整合格位置衝突');}}
+for(const b of bs){let v=s.layout?.[b.id];if(!v||b.kind==='office'||!Number.isFinite(v.x)||!Number.isFinite(v.y))continue;let snapped=Number.isFinite(v.center)&&gridRows.some(r=>r.key===v.gridRow)?{x:v.center-b.w/2,y:gridRows.find(r=>r.key===v.gridRow).y,gridRow:v.gridRow}:snapPosition({boxes:bs,gridRows},b,v.x,v.y);const old={x:b.x,y:b.y,gridRow:b.gridRow};Object.assign(b,snapped);if(overlaps(bs).length){Object.assign(b,old);if(v.gridRow!==undefined)layoutWarnings.push('格線位置衝突：'+b.roles.join('／'));}else b.manual=true;}
+let height=Math.max(D.page.height,Math.max(...bs.map(b=>b.y+b.h),1400)+365);let width=Math.max(D.page.width,...bs.map(b=>b.x+b.w+24));let byId=Object.fromEntries(bs.map(b=>[b.id,b]));
  // Use a graph of exact original relationships; no inert segments from the PDF.
- const seg=[],seen=new Set(),warnings=[];
+ const seg=[],seen=new Set(),warnings=[...layoutWarnings],edgeDetails=[];
  const add=(x1,y1,x2,y2)=>{if(Math.abs(x1-x2)+Math.abs(y1-y2)<.1)return;let a=[x1,y1],b=[x2,y2],key=[a,b].sort().flat().map(v=>v.toFixed(3)).join(',');if(seen.has(key))return;seen.add(key);seg.push([x1,y1,x2,y2]);};
  const cx=b=>b.x+b.w/2,cy=b=>b.y+b.h/2;
  const crosses=(a,b,exclude=[])=>bs.some(q=>!exclude.includes(q.id)&&(Math.abs(a[0]-b[0])<.01?(a[0]>q.x+.1&&a[0]<q.x+q.w-.1&&Math.max(Math.min(a[1],b[1]),q.y+.1)<Math.min(Math.max(a[1],b[1]),q.y+q.h-.1)):(Math.abs(a[1]-b[1])<.01&&a[1]>q.y+.1&&a[1]<q.y+q.h-.1&&Math.max(Math.min(a[0],b[0]),q.x+.1)<Math.min(Math.max(a[0],b[0]),q.x+q.w-.1))));
  const route=(pts,exclude=[])=>{for(let i=1;i<pts.length;i++)if(crosses(pts[i-1],pts[i],exclude))return false;for(let i=1;i<pts.length;i++)add(...pts[i-1],...pts[i]);return true;};
  const parentOverride=Object.fromEntries([...ps.filter(p=>p.parentNode).map(p=>[p.anchor,p.parentNode]),...structural.filter(id=>s.orgUnits?.['struct:'+id]?.parentNode).map(id=>[id,s.orgUnits['struct:'+id].parentNode])]);
- const edge=(i,j,side=false)=>{let a=byId[i],b=byId[j];if(!a||!b||i===j)return;if(parentOverride[j]&&parentOverride[j]!==i)return;if(side&&parentOverride[i])return;let start=side?[a.x+a.w,cy(a)]:[cx(a),a.y+a.h],end=side?[b.x,cy(b)]:[cx(b),b.y];let av=side?(start[0]+end[0])/2:(start[1]+end[1])/2,ex=[i,j];let pts=side?[start,[av,start[1]],[av,end[1]],end]:[start,[start[0],av],[end[0],av],end];if(route(pts,ex))return;
+ const edge=(i,j,side=false)=>{let a=byId[i],b=byId[j];if(!a||!b||i===j)return;if(parentOverride[j]&&parentOverride[j]!==i)return;if(side&&parentOverride[i])return;let start=side?[a.x+a.w,cy(a)]:[cx(a),a.y+a.h],end=side?[b.x,cy(b)]:[cx(b),b.y];let av=side?(start[0]+end[0])/2:(start[1]+end[1])/2,ex=[i,j];if(start[0]===end[0]||start[1]===end[1]){if(route([start,end],ex)){edgeDetails.push({i,j,straight:true,start,end});return;}warnings.push(i+' → '+j+'（直線受阻）');return;}let pts=side?[start,[av,start[1]],[av,end[1]],end]:[start,[start[0],av],[end[0],av],end];if(route(pts,ex))return;
  if(!side){let ys=[start[1]+6,end[1]-6,...bs.flatMap(q=>[q.y-6,q.y+q.h+6])].filter(y=>y>=start[1]&&y<=end[1]);for(const y of ys)if(route([start,[start[0],y],[end[0],y],end],ex))return;let xx=[...new Set(bs.flatMap(q=>[q.x-8,q.x+q.w+8]))].sort((x,y)=>Math.abs(x-start[0])-Math.abs(y-start[0]));for(const x of xx)if(route([start,[start[0],start[1]+6],[x,start[1]+6],[x,end[1]-6],[end[0],end[1]-6],end],ex))return;}
  warnings.push(i+' → '+j);};
  const chain=(...ids)=>{ids=ids.flat().filter(id=>byId[id]);for(let k=1;k<ids.length;k++)edge(ids[k-1],ids[k]);};
@@ -107,8 +142,15 @@ let height=Math.max(D.page.height,Math.max(...bs.map(b=>b.y+b.h),1400)+330);let 
  for(const id of structural)if(parentOverride[id])edge(parentOverride[id],id);
  for(const q of bs){let touching=seg.some(([x,y,X,Y])=>[[x,y],[X,Y]].some(([i,j])=>((Math.abs(i-q.x)<.1||Math.abs(i-q.x-q.w)<.1)&&j>=q.y-.1&&j<=q.y+q.h+.1)||((Math.abs(j-q.y)<.1||Math.abs(j-q.y-q.h)<.1)&&i>=q.x-.1&&i<=q.x+q.w+.1)));if(!touching)warnings.push('方框未連接：'+q.roles.join('／'));}
  // If a user changed the reporting parent, drop the former incoming segment and recompute using an explicit per-profile override in future layouts.
- return {boxes:bs,segments:seg,warnings,unassigned,width,height,counts:counts(s),profiles:ps};
+ return {boxes:bs,segments:seg,warnings,unassigned,width,height,counts:counts(s),profiles:ps,gridRows,edgeDetails,standardH};
 }
-return {clone,uid,active,classify,pList,profile,findProfile,hydrate,fromCloud,demo,snapshot,planMap,counts,staffingRows,move,layout,overlaps,validateHierarchy,hierarchy,structural};
+function migrationPlan(s,file){if(file?.schema!=='ehs-org-private-r41-migration-v2'||!Array.isArray(file.staff)||file.meta?.version!=='R41'||!Array.isArray(file.nodes)||!Array.isArray(file.versions))throw Error('不是 R41 完整私用移轉檔。');const validId=x=>typeof x==='string'&&x.length>0&&!x.includes('/');if(!file.staff.length||file.staff.length>400||file.staff.some(a=>!validId(a.id)||!str(a.name)||!['active','inactive'].includes(a.status))||new Set(file.staff.map(a=>a.id)).size!==file.staff.length||new Set(file.staff.map(a=>str(a.name))).size!==file.staff.length||file.nodes.some(a=>!validId(a.id))||new Set(file.nodes.map(a=>a.id)).size!==file.nodes.length||file.versions.some(a=>!validId(a.id))||new Set(file.versions.map(a=>a.id)).size!==file.versions.length)throw Error('移轉檔含重複或無效識別碼／姓名／狀態。');
+const rows=file.staff.map(a=>{const idMatches=s.staff.filter(x=>x.id===a.id),nameMatches=s.staff.filter(x=>str(x.name)===str(a.name)),old=idMatches[0];if(idMatches.length>1||nameMatches.length>1||old&&str(old.name)!==str(a.name)||!old&&nameMatches.length)return {id:a.id,name:a.name,action:'conflict',reason:'ID／姓名衝突，略過'};
+if(old&&!active(old))return {id:a.id,name:a.name,action:'skip',reason:'既有離職／停用，保留原狀'};
+if(old){let fields={};for(const k of ['education','joinMonth'])if(!str(old[k])&&str(a[k]))fields[k]=a[k];if(!old.orgPending&&!old.orgSlotNode&&!old.orgProfileId&&!old.pdfSlotId&&a.pdfSlotId&&['unit','title','business','jurisdiction','targetRole','supervisorRole'].every(k=>!str(old[k])||str(old[k])===str(a[k])))fields.pdfSlotId=a.pdfSlotId;return {id:a.id,name:a.name,action:Object.keys(fields).length?'fill':'skip',fields,reason:Object.keys(fields).length?'僅補空白：'+Object.keys(fields).map(k=>({education:'學歷',joinMonth:'到職年月',pdfSlotId:'原圖欄位'})[k]).join('、'):'已有資料，完全保留'};}
+if(!active(a)||(s.versions||[]).some(v=>Array.isArray(v.snapshot)&&v.snapshot.some(x=>(x.id===a.id||str(x.name)===str(a.name))&&!active(x))))return {id:a.id,name:a.name,action:'skip',reason:'歷史有離職紀錄，不新增'};
+return {id:a.id,name:a.name,action:'add',item:clone(a),reason:'R41 歷史人員，須確認仍在職後勾選'};});return rows;}
+function applyMigration(s,file,selected){let next=clone(s),rows=migrationPlan(s,file),added=0,filled=0;for(const r of rows){if(!selected.includes(r.id))continue;if(r.action==='add'){next.staff.push(hydrate(r.item));added++;}else if(r.action==='fill'){Object.assign(next.staff.find(x=>x.id===r.id),r.fields);filled++;}}return {state:next,added,filled};}
+return {sizeGroups,groupOf,requested,resize,resizeDrag,resetSizes,migrationPlan,applyMigration,clone,uid,active,classify,pList,profile,findProfile,hydrate,fromCloud,demo,snapshot,planMap,counts,staffingRows,move,layout,overlaps,validateHierarchy,hierarchy,structural,GEOM,wrapText,cardLabels,snapPosition};
 })();
 if(typeof module!=='undefined')module.exports=OrgModel;

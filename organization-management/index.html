@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>安全衛生處組織編制表</title>
-  <link rel="stylesheet" href="styles.css?v=rebuild-r01">
+  <link rel="stylesheet" href="styles.css?v=rebuild-r012">
 </head>
 <body>
 <header class="app-header">
   <div class="header-inner">
     <a class="brand" href="../index.html#general">
       <span class="brand-mark">EHS</span>
-      <span><strong>安全衛生處組織編制管理</strong><small>組織圖・人員管理・版次追蹤</small></span>
+      <span><strong>安全衛生處組織編制管理</strong><small>組織圖・人員管理・版次追蹤｜R0.1.2</small></span>
     </a>
     <div class="header-actions">
       <a class="quiet home-link" href="../index.html#general">🏠 EHS 首頁</a><span id="cloud-status" class="status-chip">介面啟動中</span>
@@ -52,7 +52,7 @@
         <button id="view-official" class="primary">正式版</button><button id="view-draft" class="quiet">配置草稿</button>
         <select id="draft-select" aria-label="選擇配置草稿"><option value="">尚無草稿</option></select><button id="new-draft" class="quiet">建立草稿</button><button id="delete-draft" class="quiet" hidden>刪除草稿</button>
         <span class="separator"></span><button id="person-mode" class="primary">人員配置</button><button id="layout-mode" class="quiet">版面編輯</button>
-        <button id="undo" class="quiet">↶ 復原</button><button id="redo" class="quiet">↷ 重做</button><button id="auto-layout" class="quiet">自動排版</button><button id="lock-position" class="quiet">鎖定位置</button>
+        <button id="undo" class="quiet">↶ 復原</button><button id="redo" class="quiet">↷ 重做</button><button id="auto-layout" class="quiet">自動排版</button><button id="lock-position" class="quiet">鎖定位置</button><button id="size-settings" class="quiet">圖框尺寸設定</button>
         <button id="zoom-out" class="quiet">−</button><button id="fit-chart" class="quiet">適合視窗</button><button id="zoom-in" class="quiet">＋</button><span id="zoom-label"></span><button id="fullscreen" class="quiet">全螢幕</button>
         <button id="save-draft" class="quiet">儲存草稿</button><button id="publish-draft" class="primary">發布新版</button>
        </div>
@@ -87,7 +87,7 @@
           <div>
             <input id="import-file" type="file" accept=".xlsx" hidden>
             <button id="import-xlsx" class="quiet" data-admin-only>匯入 Excel</button>
-            <button id="backup-data" class="quiet" data-admin-only>備份雲端資料</button><button id="private-fill" class="quiet" data-admin-only>補全舊資料</button><input id="private-file" type="file" accept=".json" hidden><button id="add-staff" class="primary" data-admin-only>＋ 新增人員</button>
+            <button id="backup-data" class="quiet" data-admin-only>備份雲端資料</button><button id="private-fill" class="quiet" data-admin-only>R41 完整資料移轉</button><input id="private-file" type="file" accept=".json" hidden><button id="add-staff" class="primary" data-admin-only>＋ 新增人員</button>
           </div>
         </div>
       </div>
@@ -203,11 +203,22 @@
 
 <dialog id="move-dialog"><form method="dialog" class="dialog-form"><div class="dialog-head"><h2>確認配置異動</h2><button value="cancel" class="icon-btn">×</button></div><div id="move-summary"></div><label id="move-action-label">已有在職人員<select id="move-action"><option value="insert">插入配置／排序</option><option value="swap">交換位置</option></select></label><label>原職稱（不修改則維持原值）<input id="move-title"></label><div class="toolbar end"><button value="cancel" class="quiet">取消</button><button id="confirm-move" type="button" class="primary">確認配置</button></div></form></dialog>
 <dialog id="unit-dialog" class="wide-dialog"><form method="dialog" class="dialog-form"><div class="dialog-head"><h2>組織架構管理</h2><button value="cancel" class="icon-btn">×</button></div><p>原 R41 組織圖保持原始排列；新增配置區及調整隸屬關係只寫入草稿。</p><div id="unit-list"></div><label>配置區名稱<input id="unit-name"></label><label>編制目標職務<input id="unit-role"></label><label>上層配置區<select id="unit-parent"></select></label><label>統計區域<select id="unit-group"></select></label><label>編制人數<input id="unit-plan" type="number" min="0" max="99" value="1"></label><div class="toolbar end"><button id="unit-add" type="button" class="primary">新增配置區</button><button value="cancel" class="quiet">關閉</button></div></form></dialog>
-<div id="toast" class="toast" hidden></div>
+<dialog id="migration-dialog" class="wide-dialog"><form method="dialog" class="dialog-form"><div class="dialog-head"><h2>R41 既有資料移轉預覽</h2><button value="cancel" class="icon-btn">×</button></div><p id="migration-summary"></p><p>既有資料優先。未勾選不匯入；衝突、離職、已有資料不覆寫。新增歷史人員前請確認目前仍在職。</p><div class="table-wrap"><table><thead><tr><th>姓名</th><th>比對結果</th><th>套用</th></tr></thead><tbody id="migration-tbody"></tbody></table></div><div class="toolbar end"><button value="cancel" class="quiet">取消</button><button id="apply-migration" type="button" class="primary">確認套用</button></div></form></dialog>
+<dialog id="size-dialog" class="size-dialog"><form method="dialog" class="dialog-form">
+<div class="dialog-head"><h2>圖框尺寸設定</h2><button value="cancel" class="icon-btn">×</button></div>
+<p class="muted">尺寸為圖面單位，僅變更配置草稿。系統自動保留文字所需空間及重新排列連線。</p>
+<label>調整範圍<select id="size-scope"><option value="group">同類型方框</option><option value="single">選取的單一方框</option><option value="row">選取方框所在整排</option></select></label>
+<label id="size-group-label">圖框類型<select id="size-group"><option value="normal">一般人員／職務框</option><option value="department">組織單位（虛線）</option><option value="office">處務室六格</option><option value="regional">廠區／處務室標題</option><option value="executive">處長／副處長</option><option value="contract">定期契約人員</option></select></label>
+<p id="size-target" class="muted"></p>
+<div class="size-inputs"><label>寬度<input id="size-width" type="number" min="80" max="360" step="1" required></label><label id="size-height-label"><span id="size-height-caption">高度</span><input id="size-height" type="number" min="40" max="400" step="1" required></label><label id="size-header-label">處務室標題高度<input id="size-header" type="number" min="30" max="160" step="1" required></label></div>
+<div id="size-preview" class="pending-box" aria-live="polite"></div>
+<div class="toolbar wrap"><button id="reset-sizes" type="button" class="quiet">恢復所有預設尺寸</button><span class="spacer"></span><button value="cancel" class="quiet">取消</button><button id="apply-size" type="button" class="primary">套用尺寸</button></div>
+</form></dialog>
+<div id="toast"  class="toast" hidden></div>
 
-<script src="layout-data.js?v=1"></script><script src="model.js?v=1"></script><script src="chart.js?v=1"></script><script src="excel.js?v=1"></script>
+<script src="layout-data.js?v=1.2"></script><script src="model.js?v=1.2"></script><script src="chart.js?v=1.2"></script><script src="excel.js?v=1.2"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js" defer></script>
-<script src="cloud.js?v=1" defer></script><script src="app.js?v=1" defer></script>
+<script src="cloud.js?v=1.2" defer></script><script src="app.js?v=1.2" defer></script>
 </body></html>

@@ -9,7 +9,11 @@ const T=(x,y,t,size=18,extra='')=>'<text x="'+f(x)+'" y="'+f(y)+'" text-anchor="
 const L=(x1,y1,x2,y2,extra='')=>'<line x1="'+f(x1)+'" y1="'+f(y1)+'" x2="'+f(x2)+'" y2="'+f(y2)+'" stroke="#263238" stroke-width="1.7" '+extra+'/>';
 function textLines(box,lines,top=0,area=box.h){let wrapped=lines.flatMap(x=>M.wrapText(x,box.w));if(!wrapped.length)return '';let y=box.y+top+(area-wrapped.length*M.GEOM.line)/2+M.GEOM.line/2;return wrapped.map((v,i)=>T(box.x+box.w/2,y+i*M.GEOM.line,v,M.GEOM.font)).join('');}
 function card(b,s,l,opts){let p=l.profiles.find(p=>p.id===b.profileId),roles=b.roles,people=b.people,labels=M.cardLabels(b,s,l.profiles);
- const dashed=b.rawBorder==='dashed'||people.some(p=>p.supervisorRole==='儲備主管')&&!b.anchor;let extra=dashed?'stroke-dasharray="6 4"':'';
+ // Occupied personnel boxes are classified by actual title versus the configured
+ // target title, regardless of slot index, original PDF border or planned quota.
+ const roleKey=v=>M.displayRole(v).normalize('NFKC').replace(/\s+/g,'');
+ const target=roleKey(p?.targetRole),dashed=b.kind==='structure'?b.rawBorder==='dashed':people.length&&target?people.some(a=>roleKey(a.title)!==target):b.anchor?false:b.rawBorder==='dashed';
+ let extra=dashed?'stroke-dasharray="6 4"':'';
  let id=esc(b.id), pid=esc(b.profileId||''), selected=opts.selected===b.id||opts.staffId&&people.some(a=>a.id===opts.staffId);
  let out='<g class="chart-box'+(opts.editable?' editable':'')+'" data-box="'+id+'" data-profile="'+pid+'" tabindex="'+(opts.editable?'0':'-1')+'" role="group" aria-label="'+esc((roles.join(' ')||p?.targetRole||'職務')+' '+people.map(a=>a.name).join(' '))+'">';
  out+=R(b.x,b.y,b.w,b.h,extra);
@@ -28,15 +32,26 @@ function topTable(s){const t=s.meta.pdfTopSummary||{},male=Number(t.male)||0,fem
  ['編制','男','女','小計','人數','合計'].forEach((v,i)=>a+=T(x+cw*(i+.5),y+h*2.5,v,15));
  ['人數',male,female,male+female,out,male+female+out].forEach((v,i)=>a+=T(x+cw*(i+.5),y+h*3.5,v,15));
  return a+T(x+cw*3,y+h*4.5,'（ ）內係現有人數',15);}
-function bottomTable(l){let dy=l.height-R41.page.height, out='';
- // Recreate the original bottom table's geometry and all 62 data fields using drawing primitives.
- for(const a of R41.bottomGrid||[]){let x1=a.x1,x2=a.x2,y1=a.y1+dy,y2=a.y2+dy;if(Math.abs(x1-x2)<3)x1=x2=(x1+x2)/2;if(Math.abs(y1-y2)<3)y1=y2=(y1+y2)/2;out+=L(x1,y1,x2,y2);}
- for(const r of R41.bottomFields){let q=l.counts[r.group]?.[r.category]||{planned:0,current:0};out+=T(r.x,r.y+dy,q.planned+'('+q.current+')',18);}
+function bottomTable(l){let dy=l.height-R41.page.height,out='<g data-summary-table="true" aria-label="編制統計表">';
+ // Preserve every original R0.1.3 table line and all original data positions.
+ // The title boxes alone take the exact rounded x coordinates of the
+ // existing statistics column directly below each title.
+ const verticals=[];
+ for(const a of R41.bottomGrid||[]){let x1=a.x1,x2=a.x2,y1=a.y1+dy,y2=a.y2+dy;
+  if(Math.abs(x1-x2)<3){x1=x2=(x1+x2)/2;verticals.push(f(x1));}
+  if(Math.abs(y1-y2)<3)y1=y2=(y1+y2)/2;
+  out+=L(x1,y1,x2,y2);
+ }
+ for(const r of R41.bottomFields){let q=l.counts[r.group]?.[r.category]||{planned:0,current:0};out+=T(r.x,r.y+dy,q.planned+'('+q.current+')',18,'data-summary-value="'+esc(r.fieldId)+'"');}
  const labels=R41.categories;let ys=[1663,1697.51,1726.493,1753.65,1782.07,1813.85,1843.035,1871.399,1901.508];labels.forEach((v,i)=>out+=T(2872,ys[i]+dy,v,18));
- const headers=[['總計',58],['彰化',128],['龍德',326],['新港',652],['麥寮',974],['台北',2698]];
- headers.forEach(([v,x])=>{out+=R(x-32,1618+dy,64,30);out+=T(x,1633+dy,v,16);});
+ const bounds=[...new Set(verticals)].sort((a,b)=>a-b),headers=[['總計',58],['彰化',128],['龍德',326],['新港',652],['麥寮',974],['台北',2698]];
+ const headerTop=f(1618+dy),tableTop=f(1649.19+dy);
+ headers.forEach(([v,anchor])=>{let i=bounds.findIndex((right,j)=>j>0&&anchor>bounds[j-1]&&anchor<right);if(i<1)return;
+  const left=bounds[i-1],right=bounds[i];
+  out+=R(left,headerTop,right-left,tableTop-headerTop,'data-summary-header="'+esc(v)+'"')+T((left+right)/2,(headerTop+tableTop)/2,v,16);
+ });
  if(l.unassigned.length)out+=T(1450,1610+dy,'待配置人員 '+l.unassigned.length+' 人（計入總計）',16);
- return out;
+ return out+'</g>';
 }
 function svg(s,opts={}){let l=M.layout(s),a='<svg xmlns="'+NS+'" role="img" aria-label="安全衛生處職務分類組織編制表" viewBox="0 0 '+l.width+' '+l.height+'" width="'+l.width+'" height="'+l.height+'" style="font-family:DFKai-SB,BiauKai,\'Noto Serif CJK TC\',\'Microsoft JhengHei\',serif;font-weight:400;color:#17202a" >';
  a+='<rect width="100%" height="100%" fill="white"/>'+T(l.width/2,37,'安全永續　安全衛生處職務分類組織編制表',32,'font-weight="bold"')+T(l.width-170,50,'修訂日期：'+(s.meta.revisionDate||'—'),16)+topTable(s);

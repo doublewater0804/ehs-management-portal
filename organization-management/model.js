@@ -51,7 +51,7 @@ function validateHierarchy(nodes){const map=new Map(nodes.map(n=>[n.id,n]));if(m
 function hierarchy(s){let p=pList(s),all=[...new Set([...Object.keys(baseParent),...p.map(x=>x.anchor)])].filter(id=>!(s.orgUnits||{})['struct:'+id]?.inactive&&!D.profiles.some(q=>q.anchor===id&&!profile(s,q.id)));return all.map(id=>({id,parent:({'5':'3','12':'3','23':'12','35':'23'})[id]||(s.orgUnits||{})['struct:'+id]?.parentNode||p.find(q=>q.anchor===id)?.parentNode||baseParent[id]||null})).map(n=>({...n,parent:n.parent&&all.includes(n.parent)?n.parent:null}));}
 function overlaps(bs){let out=[];for(let i=0;i<bs.length;i++)for(let j=i+1;j<bs.length;j++){let a=bs[i],b=bs[j];if(a.x<b.x+b.w-.05&&a.x+a.w>b.x+.05&&a.y<b.y+b.h-.05&&a.y+a.h>b.y+.05)out.push([a.id,b.id]);}return out;}
 
-const GEOM={width:140,minHeight:116,font:16,line:20,pad:10,gap:32,officeHeader:55};
+const GEOM={width:140,minHeight:116,font:16,line:20,pad:10,gap:24,officeHeader:55};
 const rowGroups=[['1'],['2','3'],['4','5','6','7','8','12'],['9','10','11','13','14','23',...office],['26','27','28','29','30','31','32','33'],['34','35','36','37','38','39','40','41','42','43','44','45','46','47','48'],['49','50','51','52','53','54','55','56','57','58','59'],['60','61','62','63','64','65'],['66','67','68','69'],['70','71'],['72']];
 const rowMap=Object.fromEntries(rowGroups.flatMap((xs,i)=>xs.map(x=>[x,i])));
 const laneGroups=[[197,'6','13','27','34'],[469,'7','14','26'],[389,'39','58'],[540,'44','59','63','68'],[782,'8','11'],[699,'42','56','62'],[860,'43','57','61','66','70'],[1041,'10','48','55','60','67','71','72'],[1201,'33','45','53','64','69'],[1361,'31','46','54'],[1492,'32'],[1602,'30'],[1544,'47','50'],[1575,'1','4','9'],[1731,'28','40','51','65'],[1888,'29','41','52'],[1168,'2'],[2351.5,'3','5'],[2819.5,'12','23','35']];
@@ -113,11 +113,32 @@ const regionalH=Math.max(requested(s,{kind:'structure',baseRow:2}).height,...bs.
 const departmentH=Math.max(requested(s,{kind:'structure',baseRow:4}).height,...bs.filter(b=>groupOf(b)==='department'&&!cfg.boxes?.[b.id]?.height).map(needed));
 // Explicit single/row heights may differ; only the shared row origin and next row's clearance are coupled.
 for(const b of bs){let g=groupOf(b),over=cfg.boxes?.[b.id]?.height,req=requested(s,b).height;b.h=g==='office'?officeHeader+officeBody:Math.max(needed(b),over?req:g==='normal'?standardH:g==='department'?departmentH:g==='regional'?regionalH:g==='executive'?executiveH:req);if(g==='office')b.header=officeHeader;}
-let gridRows=[],y=112;
-for(let i=0;i<rowGroups.length;i++){const members=bs.filter(b=>b.baseRow===i&&b.extraRow==null&&b.kind!=='office');let h=Math.max(35,...members.map(b=>b.h));if(i===4&&officeCells.length){const start=gridRows.find(r=>r.key==='3');h=Math.max(h,start.y+officeHeader+officeBody-y);}
-gridRows.push({key:String(i),y,height:h});y+=h+GEOM.gap;
-for(let j=0;j<(extRows.get(i)||[]).length;j++){let items=extRows.get(i)[j],height=Math.max(35,...items.map(b=>b.h));gridRows.push({key:i+':'+j,y,height});y+=height+GEOM.gap;}}
-const getRow=b=>gridRows.find(r=>r.key===String(b.baseRow)+(b.extraRow==null?'':':'+b.extraRow));
+// Compact the established office/Taipei lanes independently. A new person between
+// an office header and its next existing position occupies the common next row,
+// instead of inserting a full-width blank row across every other site.
+const lanePacks=new Map();
+for(const b of bs.filter(b=>b.alignedBranch&&b.baseRow>=4)){let list=lanePacks.get(b.c)||[];list.push(b);lanePacks.set(b.c,list);}
+for(const list of lanePacks.values()){
+ // Preserve the original scheduler for explicitly customized reporting chains.
+ if(list.some(b=>!known[b.profileId]||s.orgUnits?.[b.profileId]?.parentNode&&s.orgUnits[b.profileId].parentNode!==known[b.profileId]?.parentNode&&!isTaipei(known[b.profileId])))continue;
+ let previous=4;
+ for(const b of list.sort((a,b)=>(a.baseRow-b.baseRow)||((a.extraRow??-1)-(b.extraRow??-1)))){
+  b.packRow=Math.max(5,b.baseRow+(b.extraRow==null?0:1),previous+1);previous=b.packRow;
+ }
+}
+let gridRows=[],y=112,finalRow=Math.max(rowGroups.length-1,...bs.map(b=>b.packRow??b.baseRow));
+for(let i=0;i<=finalRow;i++){
+ const members=bs.filter(b=>b.kind!=='office'&&(b.packRow===i||(b.packRow==null&&b.baseRow===i&&b.extraRow==null)));
+ let h=Math.max(35,...members.map(b=>b.h));
+ if(i===4&&officeCells.length){const start=gridRows.find(r=>r.key==='3');h=Math.max(h,start.y+officeHeader+officeBody-y);}
+ gridRows.push({key:String(i),y,height:h});y+=h+GEOM.gap;
+ for(let j=0;j<(extRows.get(i)||[]).length;j++){
+  let items=extRows.get(i)[j].filter(b=>b.packRow==null);
+  if(!items.length)continue;
+  let height=Math.max(35,...items.map(b=>b.h));gridRows.push({key:i+':'+j,y,height});y+=height+GEOM.gap;
+ }
+}
+const getRow=b=>gridRows.find(r=>r.key===String(b.packRow??b.baseRow)+(b.packRow!=null||b.extraRow==null?'':':'+b.extraRow));
 for(const b of bs){let r=getRow(b);b.gridRow=r.key;b.x=b.c-b.w/2;b.y=r.y;}
 const layoutWarnings=[];
 // Old absolute positions on the rebuilt right branch cannot break its shared axes.

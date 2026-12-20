@@ -52,3 +52,5 @@ main{max-width:none!important;padding:12px 16px!important}.header-inner{max-widt
 #migration-dialog .table-wrap{max-height:52vh;overflow:auto}#migration-dialog th{position:sticky;top:0;background:#eef4f6;z-index:1}
 
 .size-dialog{width:min(570px,94vw)}.size-inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px}.size-inputs label[hidden],#size-group-label[hidden]{display:none}.size-dialog .spacer{flex:1}.size-dialog #size-preview{min-height:64px}.chart-box [data-resize]{pointer-events:all;touch-action:none}
+
+.staff-actions{white-space:nowrap}.action-btn.danger-action{color:#b42318}.action-btn.danger-action:hover{background:#fff0ef}.duplicate-mark{display:block;color:#99580a;font-size:11px;margin-top:2px}

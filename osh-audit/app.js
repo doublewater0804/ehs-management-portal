@@ -61,11 +61,7 @@ const idate = (l) => l.year * 4 + l.q,
   logs = (id) => sortLogs(head.logs.filter((x) => x.g === id && !x.p));
 const targetHistory = (g, p = null) =>
     filterTargetLogs(head.logs, g.id, hasSubitems(g) ? p?.id : null),
-  last = (id) => logs(id).find((x) => x.status === "已完成"),
   season = (l) => (l ? l.year + " Q" + l.q : "尚無紀錄");
-function gap(id) {
-  return targetGap(logs(id), cy, cq);
-}
 function popup(name, body, submit, del) {
   m.innerHTML = `<form><nav><h2>${esc(name)}</h2><i></i>${btn("關閉", "close")}</nav>${body}${submit ? `<footer>${del ? btn("刪除", "remove", "", "danger") : ""}<i></i><button class=ok>確認</button></footer>` : ""}</form>`;
   const form = m.querySelector("form");
@@ -312,14 +308,24 @@ observeAuth(async (u) => {
 $("logout").onclick = () => {
   if (!dirty || confirm("放棄未儲存修改並登出？")) run(logout);
 };
-function historyCell(g) {
-  if (hasSubitems(g)) {
-    const legacy = logs(g.id);
-    return `<td class=num>${btn("查看各細項歷程", "groupPartLogs", g.id, "link")}<br><small>${g.parts.length} 個細項，各自獨立查核</small>${legacy.length ? `<br><small>R0.1 大項舊紀錄 ${legacy.length} 筆</small>` : ""}</td>`;
-  }
-  const l = logs(g.id),
-    c = l.filter((x) => x.status === "已完成").length;
-  return `<td class=num>${btn(season(last(g.id)), "logs", g.id, "link")}<br><small>${gap(g.id)} · 完成 ${c} 次</small>${l.length > c ? `<br><span class=planned>預定 ${l.length - c} 筆</span>` : ""}</td>`;
+function historySummary(g, p) {
+  const history = targetHistory(g, p);
+  const done = history.filter(x => x.status === "已完成");
+  const planned = history.filter(x => x.status === "預定").length;
+  return {
+    latest: season(done[0]),
+    detail: targetGap(history, cy, cq) + " · 完成 " + done.length + " 次",
+    planned: planned ? "預定 " + planned + " 筆" : ""
+  };
+}
+function historyCell(g, p) {
+  const {latest, detail, planned} = historySummary(g, p);
+  const link = hasSubitems(g) ? btn(latest, "partLogs", p.id, "link") : btn(latest, "logs", g.id, "link");
+  return `<td class=num>${link}<br><small>${detail}</small>${planned ? `<br><span class=planned>${planned}</span>` : ""}</td>`;
+}
+function printHistory(g, p) {
+  const {latest, detail, planned} = historySummary(g, p);
+  return [latest, detail, planned].filter(Boolean).join(" ／ ");
 }
 function overview() {
   const shown = groups()
@@ -355,9 +361,9 @@ function overview() {
         ps
           .map((p, j) => {
             const span = `rowspan="${ps.length}"`;
-            return `<tr>${j ? "" : `<td ${span}>${cn(i + 1)}</td><td ${span}>${btn(g.name, "detail", i, "link")}${newest() ? btn("編輯名稱／備註", "group", g.id, "tiny") : ""}</td><td ${span}>${newest() ? `<textarea rows=1 aria-label="管理計畫備註" data-group-note="${g.id}">${esc(g.note || "")}</textarea>` : esc(g.note || "")}</td><td ${span} class=num>${full(g)}</td>`}
+            return `<tr>${j ? "" : `<td ${span}>${cn(i + 1)}</td><td ${span}>${btn(g.name, "detail", i, "link")}${hasSubitems(g) && logs(g.id).length ? btn("大項舊紀錄 " + logs(g.id).length + " 筆", "logs", g.id, "tiny") : ""}${newest() ? btn("編輯名稱／備註", "group", g.id, "tiny") : ""}</td><td ${span}>${newest() ? `<textarea rows=1 aria-label="管理計畫備註" data-group-note="${g.id}">${esc(g.note || "")}</textarea>` : esc(g.note || "")}</td><td ${span} class=num>${full(g)}</td>`}
  <td>${newest() ? (p.name ? btn(p.name, "part", p.id, "link") : "—") : esc(p.name || "—")}</td><td>${g.parts.length > 1 ? p.score : "—"}</td><td>${esc(p.old.join("／") || "—")}</td>
- <td class="${p.old.join() !== p.who.join() ? "alter" : ""}">${p.who.map((n) => btn(n, "who", head.names.indexOf(n), "link")).join("／") || "—"}${newest() ? btn("編輯", "part", p.id, "tiny") : ""}</td><td>${pct(p.score)}</td><td>${p.count}</td>${j ? "" : historyCell(g).replace("<td ", `<td ${span} `)}
+ <td class="${p.old.join() !== p.who.join() ? "alter" : ""}">${p.who.map((n) => btn(n, "who", head.names.indexOf(n), "link")).join("／") || "—"}${newest() ? btn("編輯", "part", p.id, "tiny") : ""}</td><td>${pct(p.score)}</td><td>${p.count}</td>${historyCell(g, p)}
  <td>${newest() ? `<textarea rows=1 aria-label="補充說明" data-note="${p.id}">${esc(p.note)}</textarea>` : esc(p.note)}</td></tr>`;
           })
           .join(""),
@@ -443,7 +449,7 @@ function grid() {
   };
   return (
     `<aside><footer>${btn("‹ 前一年", "prev")}<b>${start} – ${start + 1}</b>${btn("後一年 ›", "next")}${btn("本年度", "today")}<i></i><span class=planned>預定</span><span class=done>已完成</span><small>點選各大項或細項的季度格，可獨立登錄或查詢</small></footer>
- <div class=scroll><table class=grid><tr><th>管理計畫項目／查核細項</th>${qs.map(([y, q]) => `<th>${y}<br>Q${q}</th>`).join("")}<th>最近完成</th><th>間隔</th></tr>` +
+ <div class=scroll><table class=grid><tr><th>管理計畫項目／查核細項</th>${qs.map(([y, q]) => `<th>${y}<br>Q${q}</th>`).join("")}<th>最近完成／間隔</th><th>間隔</th></tr>` +
     groups()
       .map((g, i) => {
         if (!hasSubitems(g)) return targetRow(g, null, `${cn(i + 1)}、${g.name}`);
@@ -462,7 +468,7 @@ function grid() {
 function render() {
   if (!groups()[gi]) gi = 0;
   if (!people().includes(who)) who = "";
-  app.innerHTML = `<nav><h1>${title}</h1><small>R0.2</small><i></i><select id=ver>${head.versions.map((x) => opt(x.id, ver(x), v.id)).join("")}</select>${btn("年度與版本", "versions")}${btn("匯入", "import")}${btn("匯出 Excel", "export")}${btn("列印 / PDF", "print")}</nav>
+  app.innerHTML = `<nav><h1>${title}</h1><small>R0.2.1</small><i></i><select id=ver>${head.versions.map((x) => opt(x.id, ver(x), v.id)).join("")}</select>${btn("年度與版本", "versions")}${btn("匯入", "import")}${btn("匯出 Excel", "export")}${btn("列印 / PDF", "print")}</nav>
  <div class=tabs>${tabs.map((t, i) => `<button data-act=tab data-id="${i}" class="${i === tab ? "active" : ""}">${i + 1}　${t}</button>`).join("")}<i></i><small id=state>${dirty ? "尚未儲存" : newest() ? "已儲存" : "歷史基準唯讀"}</small>${newest() ? btn("取消修改", "discard") + btn("儲存修改", "save", "", "ok") : ""}</div>
  ${parts().some((p) => raw(p) !== p.base) ? "<p class=warn>明細合計與原始滿分不符，請在查核基準核對。仍可儲存。</p>" : ""}
  ${[overview, details, grid][tab]()}`;
@@ -777,13 +783,13 @@ function printForm() {
       let content = "";
       if (scope === "overview" || scope === "all") {
         content =
-          "<table><tr><th>項目／分項</th><th>管理計畫備註</th><th>前次</th><th>本次</th><th>配分</th><th>權重</th><th>數量</th><th>最近完成</th><th>說明</th></tr>" +
+          "<table><tr><th>項目／分項</th><th>管理計畫備註</th><th>前次</th><th>本次</th><th>配分</th><th>權重</th><th>數量</th><th>最近完成／間隔</th><th>說明</th></tr>" +
           groups()
             .map((g) =>
               g.parts
                 .map(
                   (p) =>
-                    `<tr>${[g.name + " " + p.name, g.note || "", p.old.join("、"), p.who.join("、"), p.score, pct(p.score), p.count, hasSubitems(g) ? "細項獨立管理" : season(last(g.id)), p.note].map((x) => `<td>${esc(x)}</td>`).join("")}</tr>`,
+                    `<tr>${[g.name + " " + p.name, g.note || "", p.old.join("、"), p.who.join("、"), p.score, pct(p.score), p.count, printHistory(g, p), p.note].map((x) => `<td>${esc(x)}</td>`).join("")}</tr>`,
                 )
                 .join(""),
             )

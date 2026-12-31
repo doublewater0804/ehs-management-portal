@@ -1,3 +1,4 @@
+import { hasSubitems, targetRows } from "./model.js?v=r02";
 function cn(n) {
   return n <= 10
     ? "一二三四五六七八九十"[n - 1]
@@ -40,6 +41,7 @@ async function parse(file) {
     groups = [];
   if (!root || !root.getCell("B1").text.includes("管理計畫"))
     throw Error("請選擇含查核總表及各項工作表的 Excel");
+  const groupNotesIncluded = root.getCell("P1").text.trim() === "管理計畫備註";
   const num = (c, blank = null) => {
     if (!c.text.trim() || c.text.trim() === "-") return blank;
     const v = Number(c.text);
@@ -56,6 +58,7 @@ async function parse(file) {
       g = {
         id: t("N") || "g" + (groups.length + 1),
         name: t("B"),
+        note: groupNotesIncluded ? t("P") : undefined,
         parts: [],
         sheet: t("A"),
         declared: num(c("C")),
@@ -129,7 +132,7 @@ async function parse(file) {
   }
   const d = { groups };
   check(d);
-  return d;
+  return { ...d, groupNotesIncluded };
 }
 function exportBook(d, logs, year) {
   const wb = new ExcelJS.Workbook();
@@ -185,7 +188,7 @@ function exportBook(d, logs, year) {
   }
   const s = sheet(
     "查核基準(含配分)",
-    [7, 42, 10, 22, 10, 18, 18, 3, 12, 10, 22, 12, 12, 40, 40],
+    [7, 42, 10, 22, 10, 18, 18, 3, 12, 10, 22, 12, 12, 40, 40, 35],
   );
   line(
     s,
@@ -205,6 +208,7 @@ function exportBook(d, logs, year) {
       "明細合計",
       "項目ID",
       "分項ID",
+      "管理計畫備註",
     ],
     true,
   );
@@ -244,6 +248,7 @@ function exportBook(d, logs, year) {
         raw(p),
         g.id,
         p.id,
+        g.note || "",
       ]);
       s.getCell("I" + n).numFmt = "0.00%";
       const first = detail.rowCount + 1;
@@ -265,6 +270,7 @@ function exportBook(d, logs, year) {
     if (s.rowCount > start)
       for (let col = 1; col <= 3; col++)
         s.mergeCells(start, col, s.rowCount, col);
+    if (s.rowCount > start) s.mergeCells(start, 16, s.rowCount, 16);
     const rawSum = total(g.parts.map(raw));
     line(
       detail,
@@ -313,31 +319,47 @@ function exportBook(d, logs, year) {
   s.getCell("I" + end).numFmt = "0.00%";
   const years = uniq([year, ...logs.map((l) => l.year)]).sort();
   const periods = years.flatMap((y) => [1, 2, 3, 4].map((q) => y + " Q" + q));
-  const grid = sheet("歷年查核總覽", [46, ...periods.map(() => 15)]);
-  line(grid, ["管理計畫項目", ...periods], true);
-  const index = new Map(d.groups.map((g) => [g.id, g.name]));
-  logs.forEach((l) => {
-    if (!index.has(l.g)) index.set(l.g, l.name);
-  });
-  for (const [id, name] of index)
+  const grid = sheet("歷年查核總覽", [58, ...periods.map(() => 15)]);
+  line(grid, ["管理計畫／獨立查核細項", ...periods], true);
+  const targets = targetRows(d.groups).map((target) => ({
+    label: target.partId ? `${target.groupName}／${target.label}` : target.groupName,
+    history: logs.filter((l) => l.g === target.groupId && (target.partId ? l.p === target.partId : !l.p)),
+  }));
+  for (const g of d.groups.filter(hasSubitems)) {
+    const legacy = logs.filter((l) => l.g === g.id && !l.p);
+    if (legacy.length)
+      targets.push({ label: `${g.name}／R0.1大項舊紀錄（未分配至細項）`, history: legacy });
+  }
+  targets.forEach(({ label, history }) =>
     line(grid, [
-      name,
-      ...periods.map((k) =>
-        logs
-          .filter((l) => l.g === id && k === l.year + " Q" + l.q)
+      label,
+      ...periods.map((period) =>
+        history
+          .filter((l) => period === l.year + " Q" + l.q)
           .map((l) => l.status)
           .join("\n"),
       ),
-    ]);
-  const log = sheet("查核歷程明細", [46, 12, 10, 14, 34, 50]);
+    ]),
+  );
+  const log = sheet("查核歷程明細", [42, 38, 12, 10, 14, 34, 50]);
   line(
     log,
-    ["查核當時項目", "年度", "季別", "狀態", "當次負責人", "補充說明"],
+    ["查核當時大項", "查核細項", "年度", "季別", "狀態", "當次負責人", "補充說明"],
     true,
   );
-  logs.forEach((l) =>
-    line(log, [l.name, l.year, "Q" + l.q, l.status, l.who.join("、"), l.note]),
-  );
+  logs.forEach((l) => {
+    const g = d.groups.find((x) => x.id === l.g);
+    const p = l.p ? g?.parts.find((x) => x.id === l.p) : null;
+    line(log, [
+      l.groupName || g?.name || l.name,
+      l.partName || p?.name || (g && hasSubitems(g) && !l.p ? "R0.1大項舊紀錄（未分配）" : ""),
+      l.year,
+      "Q" + l.q,
+      l.status,
+      l.who.join("、"),
+      l.note,
+    ]);
+  });
   return wb.xlsx.writeBuffer();
 }
 

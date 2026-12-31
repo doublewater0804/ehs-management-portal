@@ -1,4 +1,5 @@
 import { read, commit, observeAuth, verifyAdmin, login, logout } from "./db.js";
+import { hasSubitems, targetLogs as filterTargetLogs, targetGap, hasGroupHistory, hasPartHistory, reconcileImportedGroups } from "./model.js?v=r02";
 import {
   uid,
   cn,
@@ -11,7 +12,7 @@ import {
   total,
   uniq,
   split,
-} from "./book.js";
+} from "./book.js?v=r02";
 
 const $ = (id) => document.getElementById(id),
   app = $("app"),
@@ -46,7 +47,8 @@ let savedNames = [],
   start = cy - 1,
   session = 0,
   timer,
-  busy = false;
+  busy = false,
+  expandedGroups = new Set();
 const groups = () => d.groups,
   parts = () => groups().flatMap((g) => g.parts),
   people = () => uniq(parts().flatMap((p) => p.who)),
@@ -56,14 +58,13 @@ const newest = () => head.versions.find((x) => x.year === v.year)?.id === v.id;
 const pct = (n) => (sum(d) ? ((100 * n) / sum(d)).toFixed(2) + "%" : "—");
 const idate = (l) => l.year * 4 + l.q,
   sortLogs = (a) => a.sort((x, y) => idate(y) - idate(x)),
-  logs = (id) => sortLogs(head.logs.filter((x) => x.g === id));
-const last = (id) => logs(id).find((x) => x.status === "已完成"),
+  logs = (id) => sortLogs(head.logs.filter((x) => x.g === id && !x.p));
+const targetHistory = (g, p = null) =>
+    filterTargetLogs(head.logs, g.id, hasSubitems(g) ? p?.id : null),
+  last = (id) => logs(id).find((x) => x.status === "已完成"),
   season = (l) => (l ? l.year + " Q" + l.q : "尚無紀錄");
 function gap(id) {
-  const r = last(id);
-  if (!r) return "—";
-  let q = cy * 4 + cq - idate(r);
-  return q === 0 ? "本季" : q > 0 ? q + " 季" : "未來季別";
+  return targetGap(logs(id), cy, cq);
 }
 function popup(name, body, submit, del) {
   m.innerHTML = `<form><nav><h2>${esc(name)}</h2><i></i>${btn("關閉", "close")}</nav>${body}${submit ? `<footer>${del ? btn("刪除", "remove", "", "danger") : ""}<i></i><button class=ok>確認</button></footer>` : ""}</form>`;
@@ -138,7 +139,7 @@ function diff(a, b) {
   const flat = (x) => {
     const map = new Map();
     x?.groups.forEach((g, i) => {
-      map.set(g.id, [g.name, `第 ${i + 1} 項　${g.name}`]);
+      map.set(g.id, [g.name, `第 ${i + 1} 項　${g.name}　備註：${g.note || ""}`]);
       g.parts.forEach((p, j) => {
         map.set(p.id, [
           g.name,
@@ -264,11 +265,18 @@ async function load(id) {
     x = await read(id);
   if (nonce !== session) return;
   if (!x) throw Error("讀取版本失敗");
+  x.groups.forEach((g) => {
+    if (typeof g.note !== "string") g.note = "";
+  });
+  head.logs ||= [];
+  head.names ||= [];
+  head.versions ||= [];
   check(x);
   savedNames = [...head.names];
   d = x;
   v = head.versions.find((r) => r.id === id);
   base = structuredClone(d);
+  expandedGroups = new Set(d.groups.filter(hasSubitems).map((g) => g.id));
   gi = 0;
   who = query = "";
   render();
@@ -305,6 +313,10 @@ $("logout").onclick = () => {
   if (!dirty || confirm("放棄未儲存修改並登出？")) run(logout);
 };
 function historyCell(g) {
+  if (hasSubitems(g)) {
+    const legacy = logs(g.id);
+    return `<td class=num>${btn("查看各細項歷程", "groupPartLogs", g.id, "link")}<br><small>${g.parts.length} 個細項，各自獨立查核</small>${legacy.length ? `<br><small>R0.1 大項舊紀錄 ${legacy.length} 筆</small>` : ""}</td>`;
+  }
   const l = logs(g.id),
     c = l.filter((x) => x.status === "已完成").length;
   return `<td class=num>${btn(season(last(g.id)), "logs", g.id, "link")}<br><small>${gap(g.id)} · 完成 ${c} 次</small>${l.length > c ? `<br><span class=planned>預定 ${l.length - c} 筆</span>` : ""}</td>`;
@@ -317,7 +329,7 @@ function overview() {
       ps: g.parts.filter(
         (p) =>
           (!who || p.who.includes(who)) &&
-          [g.name, p.name, ...p.old, ...p.who, p.note]
+          [g.name, g.note || "", p.name, ...p.old, ...p.who, p.note]
             .join(" ")
             .includes(query),
       ),
@@ -337,13 +349,13 @@ function overview() {
      .join("")
  }</select>${search("搜尋項目或人員")}<i></i>${btn("人員名單", "roster")}${newest() ? btn("＋ 管理計畫", "group") : ""}</footer>
  ${who || query ? `<footer><strong>${esc(who)}　符合 ${matches.length} 列　${total(matches.map((p) => p.score))} 分　權重 ${pct(total(matches.map((p) => p.score)))}</strong><small>共同負責按完整配分列示</small></footer>` : ""}
- <div class=scroll><table class=overview><thead><tr>${["項次", "管理計畫項目", "配分", "查核細項", "分項分", "前次負責人", "本次負責人", "權重", "數量", "最近完成／間隔", "補充說明"].map((t) => `<th>${t}</th>`).join("")}</tr></thead><tbody>` +
+ <div class=scroll><table class=overview><thead><tr>${["項次", "管理計畫項目", "管理計畫備註", "配分", "查核細項", "分項分", "前次負責人", "本次負責人", "權重", "數量", "最近完成／間隔", "補充說明"].map((t) => `<th>${t}</th>`).join("")}</tr></thead><tbody>` +
     shown
       .map(({ g, i, ps }) =>
         ps
           .map((p, j) => {
             const span = `rowspan="${ps.length}"`;
-            return `<tr>${j ? "" : `<td ${span}>${cn(i + 1)}</td><td ${span}>${btn(g.name, "detail", i, "link")}</td><td ${span} class=num>${full(g)}</td>`}
+            return `<tr>${j ? "" : `<td ${span}>${cn(i + 1)}</td><td ${span}>${btn(g.name, "detail", i, "link")}${newest() ? btn("編輯名稱／備註", "group", g.id, "tiny") : ""}</td><td ${span}>${newest() ? `<textarea rows=1 aria-label="管理計畫備註" data-group-note="${g.id}">${esc(g.note || "")}</textarea>` : esc(g.note || "")}</td><td ${span} class=num>${full(g)}</td>`}
  <td>${newest() ? (p.name ? btn(p.name, "part", p.id, "link") : "—") : esc(p.name || "—")}</td><td>${g.parts.length > 1 ? p.score : "—"}</td><td>${esc(p.old.join("／") || "—")}</td>
  <td class="${p.old.join() !== p.who.join() ? "alter" : ""}">${p.who.map((n) => btn(n, "who", head.names.indexOf(n), "link")).join("／") || "—"}${newest() ? btn("編輯", "part", p.id, "tiny") : ""}</td><td>${pct(p.score)}</td><td>${p.count}</td>${j ? "" : historyCell(g).replace("<td ", `<td ${span} `)}
  <td>${newest() ? `<textarea rows=1 aria-label="補充說明" data-note="${p.id}">${esc(p.note)}</textarea>` : esc(p.note)}</td></tr>`;
@@ -392,7 +404,7 @@ function details() {
           })
           .join("");
         return body
-          ? `<nav><h2>${cn(groups().indexOf(g) + 1)}、${mark(g.name)}</h2><i></i>${btn("查核歷程", "logs", g.id)}${edit ? btn("編輯大項", "group", g.id) + btn("＋ 分項", "newPart", g.id) : ""}</nav><footer>正式配分 ${full(g)} 分　｜　原始明細合計 ${total(g.parts.map(raw))} 分</footer>${body}`
+          ? `<nav><h2>${cn(groups().indexOf(g) + 1)}、${mark(g.name)}</h2><i></i>${btn(hasSubitems(g) ? "細項查核歷程" : "查核歷程", hasSubitems(g) ? "groupPartLogs" : "logs", g.id)}${edit ? btn("編輯大項", "group", g.id) + btn("＋ 分項", "newPart", g.id) : ""}</nav><footer>正式配分 ${full(g)} 分　｜　原始明細合計 ${total(g.parts.map(raw))} 分</footer>${body}`
           : "";
       })
       .join("") +
@@ -405,32 +417,44 @@ function grid() {
     start + Math.floor(k / 4),
     (k % 4) + 1,
   ]);
-  return (
-    `<aside><footer>${btn("‹ 前一年", "prev")}<b>${start} – ${start + 1}</b>${btn("後一年 ›", "next")}${btn("本年度", "today")}<i></i><span class=planned>預定</span><span class=done>已完成</span><small>點選任一季別可登錄或查詢</small></footer>
- <div class=scroll><table class=grid><tr><th>管理計畫項目</th>${qs.map(([y, q]) => `<th>${y}<br>Q${q}</th>`).join("")}<th>最近完成</th><th>間隔</th></tr>` +
-    groups()
-      .map(
-        (g, i) =>
-          `<tr><td>${btn(cn(i + 1) + "、" + g.name, "logs", g.id, "link")}</td>` +
-          qs
-            .map(([y, q]) => {
-              const hits = logs(g.id).filter((l) => l.year === y && l.q === q);
-              return `<td class="${y === cy && q === cq ? "current" : ""}"><button class=slot data-act=slot data-id="${g.id}:${y}:${q}">${
-                hits.length
-                  ? ["預定", "已完成"]
-                      .map((s, j) => {
-                        const n = hits.filter((l) => l.status === s).length;
-                        return n
-                          ? `<span class="${j ? "done" : "planned"}">${s}${n > 1 ? " ×" + n : ""}</span>`
-                          : "";
-                      })
-                      .join("")
-                  : "＋"
-              }</button></td>`;
+  const statusCell = (g, p, y, q, legacy = false) => {
+    const hits = targetHistory(g, p).filter((l) => l.year === y && l.q === q);
+    const pid = legacy ? "legacy" : p?.id || "-";
+    const key = `${g.id}:${pid}:${y}:${q}`;
+    if (legacy && !hits.length) return `<td class="${y === cy && q === cq ? "current" : ""}">—</td>`;
+    return `<td class="${y === cy && q === cq ? "current" : ""}"><button class=slot data-act=slot data-id="${key}">${
+      hits.length
+        ? ["預定", "已完成"]
+            .map((status, j) => {
+              const n = hits.filter((l) => l.status === status).length;
+              return n
+                ? `<span class="${j ? "done" : "planned"}">${status}${n > 1 ? " ×" + n : ""}</span>`
+                : "";
             })
-            .join("") +
-          `<td>${esc(season(last(g.id)))}</td><td>${gap(g.id)}</td></tr>`,
-      )
+            .join("")
+        : "＋"
+    }</button></td>`;
+  };
+  const targetRow = (g, p = null, label = "", legacy = false) => {
+    const history = targetHistory(g, p),
+      completed = history.find((l) => l.status === "已完成"),
+      rowClass = p ? "subitem-row" : legacy ? "legacy-row" : "single-target-row";
+    return `<tr class="${rowClass}"><td>${p ? `<span class=subitem-indent>↳</span>${esc(label || p.name)}` : legacy ? `R0.1 大項舊紀錄（未分配至細項）` : esc(label || g.name)}</td>${qs.map(([y, q]) => statusCell(g, p, y, q, legacy)).join("")}<td>${esc(season(completed))}</td><td>${targetGap(history, cy, cq)}</td></tr>`;
+  };
+  return (
+    `<aside><footer>${btn("‹ 前一年", "prev")}<b>${start} – ${start + 1}</b>${btn("後一年 ›", "next")}${btn("本年度", "today")}<i></i><span class=planned>預定</span><span class=done>已完成</span><small>點選各大項或細項的季度格，可獨立登錄或查詢</small></footer>
+ <div class=scroll><table class=grid><tr><th>管理計畫項目／查核細項</th>${qs.map(([y, q]) => `<th>${y}<br>Q${q}</th>`).join("")}<th>最近完成</th><th>間隔</th></tr>` +
+    groups()
+      .map((g, i) => {
+        if (!hasSubitems(g)) return targetRow(g, null, `${cn(i + 1)}、${g.name}`);
+        const expanded = expandedGroups.has(g.id);
+        const rows = [`<tr class=group-row><td>${btn((expanded ? "▾" : "▸") + " " + cn(i + 1) + "、" + g.name, "toggleGroup", g.id, "link")}${newest() ? btn("編輯名稱／備註", "group", g.id, "tiny") : ""}<small>${g.parts.length} 個細項｜各自獨立查核</small>${g.note ? `<small class=group-note-preview>${esc(g.note)}</small>` : ""}</td><td colspan=8 class=group-no-aggregate>各細項分開管理；大項不合併季度狀態</td><td>—</td><td>—</td></tr>`];
+        if (expanded) {
+          rows.push(...g.parts.map((p) => targetRow(g, p)));
+          if (logs(g.id).length) rows.push(targetRow(g, null, "", true));
+        }
+        return rows.join("");
+      })
       .join("") +
     "</table></div></aside>"
   );
@@ -438,7 +462,7 @@ function grid() {
 function render() {
   if (!groups()[gi]) gi = 0;
   if (!people().includes(who)) who = "";
-  app.innerHTML = `<nav><h1>${title}</h1><small>R0.1</small><i></i><select id=ver>${head.versions.map((x) => opt(x.id, ver(x), v.id)).join("")}</select>${btn("年度與版本", "versions")}${btn("匯入", "import")}${btn("匯出 Excel", "export")}${btn("列印 / PDF", "print")}</nav>
+  app.innerHTML = `<nav><h1>${title}</h1><small>R0.2</small><i></i><select id=ver>${head.versions.map((x) => opt(x.id, ver(x), v.id)).join("")}</select>${btn("年度與版本", "versions")}${btn("匯入", "import")}${btn("匯出 Excel", "export")}${btn("列印 / PDF", "print")}</nav>
  <div class=tabs>${tabs.map((t, i) => `<button data-act=tab data-id="${i}" class="${i === tab ? "active" : ""}">${i + 1}　${t}</button>`).join("")}<i></i><small id=state>${dirty ? "尚未儲存" : newest() ? "已儲存" : "歷史基準唯讀"}</small>${newest() ? btn("取消修改", "discard") + btn("儲存修改", "save", "", "ok") : ""}</div>
  ${parts().some((p) => raw(p) !== p.base) ? "<p class=warn>明細合計與原始滿分不符，請在查核基準核對。仍可儲存。</p>" : ""}
  ${[overview, details, grid][tab]()}`;
@@ -464,13 +488,26 @@ function render() {
       $("state").textContent = "尚未儲存";
     };
   });
+  app.querySelectorAll("[data-group-note]").forEach((t) => {
+    t.style.height = t.scrollHeight + 3 + "px";
+    t.oninput = () => {
+      const g = group(t.dataset.groupNote);
+      if (!g) return;
+      g.note = t.value;
+      dirty = true;
+      $("state").textContent = "尚未儲存";
+    };
+  });
 }
-function logList(id, y, q) {
+function logList(id, y, q, pid = null) {
   const g = group(id),
-    items = logs(id).filter((l) => !y || (l.year == y && l.q == q));
+    p = pid ? part(pid) : null,
+    items = filterTargetLogs(head.logs, id, pid).filter((l) => !y || (l.year == y && l.q == q));
+  const titleText = p ? `${g.name} · ${p.name}` : hasSubitems(g) ? `${g.name} · R0.1 大項舊紀錄` : g.name;
+  const addKey = [id, pid || "-", y || "", q || ""].join(":");
   popup(
-    g.name + " · " + (y ? y + " Q" + q : "歷次查核"),
-    `<footer>${btn("＋ 新增查核紀錄", "addLog", [id, y, q].join(":"), "ok")} ${y ? btn("全部歷程", "logs", id) : ""}<i></i>最近完成 ${season(last(id))}</footer>` +
+    titleText + " · " + (y ? y + " Q" + q : "歷次查核"),
+    `<footer>${!hasSubitems(g) || p ? btn("＋ 新增查核紀錄", "addLog", addKey, "ok") : ""} ${y ? btn("全部歷程", p ? "partLogs" : "logs", p?.id || id) : ""}<i></i>最近完成 ${season(items.find((x) => x.status === "已完成") || filterTargetLogs(head.logs, id, pid).find((x) => x.status === "已完成"))}</footer>` +
       (items
         .map(
           (l) =>
@@ -479,28 +516,37 @@ function logList(id, y, q) {
         .join("") || "<p>此範圍尚無查核紀錄。</p>"),
   );
 }
-function logEdit(gid, y, q, id) {
+function logEdit(gid, pid, y, q, id) {
   clean();
   const g = group(gid),
-    l = head.logs.find((x) => x.id === id);
+    l = head.logs.find((x) => x.id === id),
+    targetPart = pid ? part(pid) : null;
+  if (hasSubitems(g) && !targetPart && !l)
+    throw Error("此管理計畫含有獨立查核細項，請選擇要登錄的細項。");
   const yr = Number(y) || l?.year || cy;
   const years = uniq([
     yr,
     v.year,
     ...Array.from({ length: cy - 1989 + 16 }, (_, i) => 1990 + i),
   ]).sort((a, b) => b - a);
+  const targetLabel = targetPart?.name || g.name;
+  const targetWho = targetPart?.who || uniq(g.parts.flatMap((part) => part.who));
+  const targetList = filterTargetLogs(head.logs, gid, targetPart?.id || null);
   popup(
-    g.name,
-    `<p>紀錄跨年度共用，儲存後保留當次人員。${g.parts.length > 1 ? "本次登錄涵蓋整個大項。" : ""}</p>
- <nav><select name=year>${years.map((a) => opt(a, a + " 年", yr)).join("")}</select><select name=q>${[1, 2, 3, 4].map((a) => opt(a, "Q" + a, q || l?.q || cq)).join("")}</select><select name=status>${["預定", "已完成"].map((a) => opt(a, a, l?.status)).join("")}</select></nav>
- <h3>當次負責人員</h3>${names(l?.who || uniq(g.parts.flatMap((p) => p.who)))}${area("補充說明", "note", l?.note)}`,
+    targetLabel,
+    `<p>本筆紀錄只歸屬「${esc(targetLabel)}」，不會變更同大項其他細項的查核狀態。當次負責人員獨立保存。</p>
+ <nav><select name=year>${years.map((a) => opt(a, a + " 年", yr)).join("")}</select><select name=q>${[1, 2, 3, 4].map((a) => opt(a, "Q" + a, q || l?.q || cq)).join("")}</select><select name=status>${["預定", "已完成"].map((a) => opt(a, a, l?.status || "預定")).join("")}</select></nav>
+ <h3>當次負責人員</h3>${names(l?.who || targetWho)}${area("補充說明", "note", l?.note)}`,
     async (f) => {
       const list = chosen(f);
       if (!list.length) throw Error("請選取當次負責人員");
       const obj = {
         id: id || uid(),
-        name: l?.name || g.name,
+        name: targetLabel,
+        groupName: g.name,
+        partName: targetPart?.name || "",
         g: gid,
+        ...(targetPart ? { p: targetPart.id } : {}),
         year: +f.year,
         q: +f.q,
         status: f.status,
@@ -510,9 +556,9 @@ function logEdit(gid, y, q, id) {
       if (obj.status === "已完成" && idate(obj) > cy * 4 + cq)
         throw Error("未來季度請選預定。");
       if (
-        logs(gid).some((r) => r.id !== id && idate(r) === idate(obj)) &&
+        targetList.some((r) => r.id !== id && idate(r) === idate(obj)) &&
         !confirm(
-          "該季度已有紀錄。若要把預定改為已完成，請取消並編輯原紀錄。確定另存一筆？",
+          "該細項／大項的季度已有紀錄。若要把預定改為已完成，請取消並編輯原紀錄。確定另存一筆？",
         )
       )
         return;
@@ -533,18 +579,36 @@ function logEdit(gid, y, q, id) {
       : null,
   );
 }
+function groupPartLogs(gid) {
+  const g = group(gid);
+  const body = g.parts.map((p) => {
+    const history = filterTargetLogs(head.logs, gid, p.id);
+    const latest = history.find((l) => l.status === "已完成");
+    return `<div class=change><nav><b>${esc(p.name)}</b><i></i>${btn("查看／新增查核紀錄", "partLogs", p.id)}</nav><small>最近完成 ${season(latest)}　｜　完成 ${history.filter((l) => l.status === "已完成").length} 次　｜　${targetGap(history, cy, cq)}</small></div>`;
+  }).join("");
+  const legacy = logs(gid);
+  popup(
+    g.name + " · 細項查核歷程",
+    body + (legacy.length ? `<div class=change><b>R0.1 大項舊紀錄（未分配至細項）</b><p>保留 ${legacy.length} 筆舊紀錄，不自動歸入任何細項。</p>${btn("查看舊紀錄", "logs", gid)}</div>` : ""),
+  );
+}
+
 function groupEdit(g) {
   popup(
     "管理計畫項目",
     field("項目名稱", "name", g?.name, "text", "required") +
+      area("管理計畫備註", "note", g?.note || "", 4) +
       (g ? "" : number("正式配分", "score", 0)),
     (f) => {
       if (!f.name.trim()) throw Error("請輸入名稱");
-      if (g) g.name = f.name.trim();
-      else {
+      if (g) {
+        g.name = f.name.trim();
+        g.note = f.note || "";
+      } else {
         groups().push({
           id: uid(),
           name: f.name.trim(),
+          note: f.note || "",
           parts: [
             {
               id: uid(),
@@ -566,8 +630,8 @@ function groupEdit(g) {
     },
     g
       ? () => {
-          if (groups().length <= 1 || logs(g.id).length)
-            throw Error("須保留至少一項，且有查核歷程的大項不可刪除。");
+          if (groups().length <= 1 || hasGroupHistory(head.logs, g.id))
+            throw Error("須保留至少一項，且已有大項或細項查核歷程的管理計畫不可刪除。");
           if (confirm("確定移除此大項及其下所有查核重點？")) {
             d.groups = groups().filter((x) => x !== g);
             changed();
@@ -604,6 +668,8 @@ function partEdit(g, p) {
     },
     p && g.parts.length > 1
       ? () => {
+          if (hasPartHistory(head.logs, p.id))
+            throw Error("此分項已有查核歷程，為保留歷史資料不可刪除。");
           if (confirm("確定刪除此分項及全部明細？")) {
             g.parts = g.parts.filter((x) => x !== p);
             changed();
@@ -655,25 +721,26 @@ function importBook() {
     async (f) => {
       const file = $("file").files[0],
         nonce = session;
-      const x = await parse(file);
+      const parsed = await parse(file);
       if (session !== nonce || !m.open) return;
+      const noteColumnIncluded = parsed.groupNotesIncluded;
+      delete parsed.groupNotesIncluded;
+      const x = parsed;
       const y = +f.year;
       if (!d && x.groups.length !== 16)
         throw Error("首次建檔請使用完整的 16 項查核基準。");
-      let from = d;
+      const from = d;
       if (from) {
+        reconcileImportedGroups(x.groups, from.groups, noteColumnIncluded);
         for (const g of x.groups) {
-          const found = from.groups.find((a) => a.name === g.name);
-          if (found) g.id = found.id;
-          else if (
-            head.logs.some((l) => l.g === g.id) &&
-            !confirm(
-              `項目「${g.name}」的名稱已變更，仍連結原項次 ${g.id} 的歷程？`,
-            )
-          )
-            return;
+          const existing = from.groups.find((a) => a.id === g.id);
+          if (existing && existing.name !== g.name && hasGroupHistory(head.logs, g.id) && !confirm(
+            `項目名稱由「${existing.name}」變更為「${g.name}」，是否仍沿用原查核歷程？`,
+          )) return;
         }
         check(x);
+      } else {
+        x.groups.forEach((g) => { if (typeof g.note !== "string") g.note = ""; });
       }
       popup(
         "預覽 · " + y + " 年",
@@ -710,13 +777,13 @@ function printForm() {
       let content = "";
       if (scope === "overview" || scope === "all") {
         content =
-          "<table><tr><th>項目／分項</th><th>前次</th><th>本次</th><th>配分</th><th>權重</th><th>數量</th><th>最近完成</th><th>說明</th></tr>" +
+          "<table><tr><th>項目／分項</th><th>管理計畫備註</th><th>前次</th><th>本次</th><th>配分</th><th>權重</th><th>數量</th><th>最近完成</th><th>說明</th></tr>" +
           groups()
             .map((g) =>
               g.parts
                 .map(
                   (p) =>
-                    `<tr>${[g.name + " " + p.name, p.old.join("、"), p.who.join("、"), p.score, pct(p.score), p.count, season(last(g.id)), p.note].map((x) => `<td>${esc(x)}</td>`).join("")}</tr>`,
+                    `<tr>${[g.name + " " + p.name, g.note || "", p.old.join("、"), p.who.join("、"), p.score, pct(p.score), p.count, hasSubitems(g) ? "細項獨立管理" : season(last(g.id)), p.note].map((x) => `<td>${esc(x)}</td>`).join("")}</tr>`,
                 )
                 .join(""),
             )
@@ -731,7 +798,7 @@ function printForm() {
         (g) => scope === "all" || scope === g.id,
       )) {
         content +=
-          `<h2 class="${scope === "all" ? "break" : ""}">${esc(g.name)}　${full(g)} 分</h2>` +
+          `<h2 class="${scope === "all" ? "break" : ""}">${esc(g.name)}　${full(g)} 分</h2>${g.note ? `<p>管理計畫備註：${esc(g.note)}</p>` : ""}` +
           g.parts
             .map(
               (p) =>
@@ -768,10 +835,9 @@ async function action(a, id) {
     return render();
   }
   if (a === "expand" || a === "collapse") {
-    document
-      .querySelectorAll("details")
-      .forEach((x) => (x.open = a === "expand"));
-    return;
+    document.querySelectorAll("details").forEach((x) => (x.open = a === "expand"));
+    expandedGroups = a === "expand" ? new Set(groups().filter(hasSubitems).map((g) => g.id)) : new Set();
+    return render();
   }
   if (a === "who") {
     who = head.names[+id];
@@ -833,16 +899,33 @@ async function action(a, id) {
     return render();
   }
   if (a === "logs") return logList(id);
-  if (a === "slot") {
-    const [g, y, q] = id.split(":");
-    return logs(g).some((l) => l.year == y && l.q == q)
-      ? logList(g, y, q)
-      : logEdit(g, y, q);
+  if (a === "groupPartLogs") return groupPartLogs(id);
+  if (a === "partLogs") {
+    const p = part(id);
+    const g = groups().find((item) => item.parts.some((x) => x.id === id));
+    return logList(g.id, undefined, undefined, p.id);
   }
-  if (a === "addLog") return logEdit(...id.split(":"));
+  if (a === "toggleGroup") {
+    if (expandedGroups.has(id)) expandedGroups.delete(id);
+    else expandedGroups.add(id);
+    return render();
+  }
+  if (a === "slot") {
+    const [gid, rawPid, y, q] = id.split(":");
+    const pid = rawPid === "-" || rawPid === "legacy" ? null : rawPid;
+    const g = group(gid);
+    const target = filterTargetLogs(head.logs, gid, pid).filter((l) => l.year == y && l.q == q);
+    return target.length
+      ? logList(gid, y, q, pid)
+      : logEdit(gid, pid, y, q);
+  }
+  if (a === "addLog") {
+    const [gid, rawPid, y, q] = id.split(":");
+    return logEdit(gid, rawPid === "-" || rawPid === "legacy" ? null : rawPid, y, q);
+  }
   if (a === "editLog") {
     const l = head.logs.find((r) => r.id === id);
-    return logEdit(l.g, l.year, l.q, id);
+    return logEdit(l.g, l.p || null, l.year, l.q, id);
   }
   if (a === "roster") {
     return popup(

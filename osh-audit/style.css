@@ -587,3 +587,103 @@ output {
     padding: 0;
   }
 }
+
+/* R0.2: make the three primary functions unmistakable as navigation controls. */
+.tabs {
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 10px;
+  margin: 8px 0 16px;
+  background: #e8eef4;
+  border: 1px solid #c6d4e0;
+  border-radius: 10px;
+  box-shadow: 0 1px 2px #193c5510;
+}
+.tabs button[data-act="tab"] {
+  min-height: 46px;
+  padding: 10px 16px;
+  border: 1px solid #b9c9d7;
+  border-radius: 8px;
+  background: #fff;
+  color: #294b67;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.35;
+  transition: background-color .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+.tabs button[data-act="tab"]:hover {
+  background: #f0f7fb;
+  border-color: #6d91aa;
+  color: #0b625f;
+}
+.tabs button.active[data-act="tab"] {
+  background: #d9f1e9;
+  color: #075f56;
+  border: 2px solid #16816f;
+  border-bottom-width: 2px;
+  box-shadow: inset 0 0 0 1px #ffffff80;
+}
+.overview {
+  min-width: 1400px;
+}
+.overview td:nth-child(3) {
+  min-width: 150px;
+}
+@media (max-width: 760px) {
+  .tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    align-items: stretch;
+    gap: 7px;
+  }
+  .tabs button[data-act="tab"] {
+    flex: 0 0 auto;
+    font-size: 16px;
+    padding: 9px 12px;
+  }
+  .tabs > i {
+    display: none;
+  }
+}
+.grid .group-row {
+  background: #e8f0f7;
+  font-weight: 700;
+}
+.grid .group-row td:first-child {
+  color: #173f60;
+  min-width: 290px;
+}
+.grid .group-row td[colspan] {
+  color: #61788b;
+  font-size: 13px;
+  text-align: center;
+  background: #f2f6fa;
+}
+.grid .group-row small {
+  display: block;
+  margin: 2px 0 0 27px;
+  font-weight: 400;
+  font-size: 12px;
+}
+.grid .group-row .group-note-preview {
+  color: #7a5b2b;
+  white-space: normal;
+}
+.grid .subitem-row td:first-child {
+  padding-left: 28px;
+  color: #294f6d;
+  background: #fbfdff;
+}
+.grid .subitem-indent {
+  color: #8298a9;
+  margin-right: 7px;
+}
+.grid .legacy-row td:first-child {
+  padding-left: 28px;
+  color: #8b5a20;
+  background: #fff8eb;
+  font-size: 13px;
+}
+.grid .legacy-row td {
+  background: #fffdf8;
+}

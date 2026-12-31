@@ -3,7 +3,35 @@
 *{box-sizing:border-box}body{margin:0;background:#f2f6f7;color:#16343c;font:15px/1.6 "Microsoft JhengHei",sans-serif}header,nav,.line,.cards,.filters{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{background:#103944;color:white;padding:13px 3%}a{color:inherit;text-decoration:none}header b{letter-spacing:2px}main{width:95%;max-width:1660px;margin:24px auto}h1{font-size:clamp(21px,2vw,30px);margin:0}h2{font-size:20px;margin:4px 0 14px}small,.tip{color:#54717a}button,input,select,textarea{font:inherit;padding:8px 12px;border:1px solid #cedcdf;border-radius:7px;background:white;color:inherit;max-width:100%}button{cursor:pointer;font-weight:600}button:hover,button.on,.primary{background:#076a61;color:white;border-color:#076a61}button:disabled{opacity:.45}header button{background:transparent;padding:3px 12px}nav{margin:20px 0;border-bottom:1px solid #cddedf;gap:3px}nav button{border:0;background:none;border-radius:7px 7px 0 0}section,.card,dialog{background:white;border:1px solid #dce6e8;border-radius:12px;padding:18px;box-shadow:0 4px 16px #10394405}section,.filters,.line{margin:14px 0}.card{flex:1;min-width:150px;border-left:4px solid #0c8a77}.card strong{font-size:30px;color:#076a61;margin:0 14px}.push{margin-left:auto}.scroll{overflow:auto;max-height:64vh}table{border-collapse:separate;border-spacing:0;width:100%;white-space:nowrap;font-size:14px;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:11px 9px;border-bottom:1px solid #e1eaeb}th{background:#164955;color:white;position:sticky;top:0;z-index:1}tbody tr:hover{background:#f0f9f7}tfoot td{font-weight:bold;background:#def2ec}.num{text-align:right}td button{padding:3px 8px;color:#076a61}.tag{color:#006a5e;background:#e1f4ef;border-radius:6px;padding:4px 8px;display:inline-block;margin:2px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px}label{display:grid;gap:4px;color:#45616a}dialog{width:min(950px,96vw);color:inherit}dialog::backdrop{background:#0d293677}input[type=number]{width:110px}textarea{width:100%;min-height:95px}.warn,#error{color:#b64327}pre{white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer}#print{display:none}
 @media(max-width:700px){section,.card{padding:10px}nav button{font-size:14px;padding:7px}.card strong{display:block;margin:0}.filters>*{flex:1;min-width:125px}header small{display:none}}
 @page{size:A3 landscape;margin:10mm}@media print{body{background:white}body>*{display:none!important}#print{display:block!important}th,td{color:black;background:white;border:1px solid #aaa;font-size:10pt;padding:5px;position:static;white-space:normal}tr{break-inside:avoid}tfoot{display:table-row-group}}
+@media screen{
+nav{background:#e6eded;border:1px solid #d2e0e2;padding:6px;gap:6px;border-radius:11px}
+nav button{font-size:16px;flex:1 0 auto;background:#fff;border:1px solid #bdcfd2;border-radius:7px}
+nav button.on{background:#d6f3e7;color:#07534c;border-color:#087565;box-shadow:inset 0 0 0 1px #087565}
+nav button:hover:not(.on){background:#effaf7;color:#076a61}
+#rows table{table-layout:fixed;min-width:1080px}
+#rows th,#rows td{padding:9px 6px;white-space:normal;overflow-wrap:anywhere}
+#rows th:nth-child(1){width:4%}
+#rows th:nth-child(2){width:6%}
+#rows th:nth-child(3){width:7%}
+#rows th:nth-child(4){width:18%}
+#rows th:nth-child(5){width:8%}
+#rows th:nth-child(6){width:12%}
+#rows th:nth-child(10){width:5%}
+#rows th:nth-child(11){width:9%}
+#rows th:last-child{width:10%}
+#rows td:nth-child(6){line-height:1.45}
+#rows td:nth-child(6) span{display:inline-block;white-space:nowrap}
+#rows td button{white-space:normal;text-align:left}
+#rows th:last-child,#rows td:last-child{text-align:center}
+#view .vendor{font-size:17px;font-weight:700;line-height:1.4;padding:5px 11px;border-radius:7px;margin:2px;display:inline-block;border:1px solid #0001;white-space:normal;overflow-wrap:anywhere}
+button.vendor:hover{outline:2px solid currentColor}
+.byVendor td:last-child{white-space:normal;min-width:190px;max-width:450px}
+.byVendor td:last-child button{margin:2px;white-space:normal}
+.byVendor td:first-child{max-width:170px;white-space:normal}
+@media(max-width:650px){nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}nav button{padding:8px 2px;font-size:16px;height:100%}nav button:last-child{grid-column:span 2}}
+}
+dialog th,dialog td,th.num,td.num,#base td,#parts td:not(:first-child),dialog input[type=number]{text-align:center;font-variant-numeric:tabular-nums}
 </style>
-<header><a href="../index.html#environment"><b>EHS</b>　／　環保管理</a><span class="push">RATT084　·　R0.1</span><button id="out" hidden>登出</button></header>
+<header><a href="../index.html#environment"><b>EHS</b>　／　環保管理</a><span class="push">RATT084　·　R0.2</span><button id="out" hidden>登出</button></header>
 <main><h1>設備元件 VOCs 檢測廠商管理系統</h1><div id="app"><section>正在連接 EHS 登入服務…</section></div></main><dialog id="modal"></dialog><div id="print"></div>
-<script src="exceljs.min.js"></script><script type=module src="main.js"></script></html>
+<script src="exceljs.min.js"></script><script type=module src="main.js?v=r02"></script></html>

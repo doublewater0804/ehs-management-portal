@@ -1,11 +1,11 @@
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)],app=$('#app'),modal=$('#modal')
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),fmt=n=>n.toLocaleString('en-US'),sum=q=>q.reduce((a,b)=>a+b,0),cats=['A','B','C','D'],areas=['麥寮','彰化','彰濱摻配廠','嘉義','新港'],keys=['area','dept','name','person','ext','cost','maint'],labels=['廠區','事業部','廠處名稱','聯絡人','分機','成本部門代號','責任區部門代號（保養部門）'],tabs=['責任區總覽','廠處與責任廠商','廠商資料與負責量','年度數量比較','支援調度','合約與備註','異動紀錄']
-const today=()=>new Date(Date.now()+28800000).toISOString().slice(0,10),num=n=>'<td class=num>'+fmt(n)+'</td>',tag=n=>'<span class=tag>'+esc(n)+'</span>',btn=(t,a,i='',c='')=>'<button type=button class="'+c+'" data-act="'+a+'" data-i="'+esc(i)+'">'+t+'</button>',opts=(list,val)=>list.map(x=>'<option '+(x===val?'selected':'')+' value="'+esc(x)+'">'+esc(x)+'</option>').join(''),field=(label,id,v='',type='text')=>'<label>'+label+'<input id="'+id+'" type="'+type+'" value="'+esc(v)+'"></label>',sel=(label,id,list,v)=>'<label>'+label+'<select id="'+id+'">'+opts(list,v)+'</select></label>',val=id=>$('#'+id).value.trim(),table=(head,rows,foot='')=> '<table class="'+(head[0]==='廠商'?'byVendor':'')+'"><thead><tr>'+head.map(x=>'<th class="'+([...cats,'定檢合計','合計','自檢','負責廠處數','負責總量'].includes(x)?'num':'')+'">'+x+'</th>').join('')+'</tr></thead><tbody>'+(rows||'<tr><td colspan="'+head.length+'">尚無符合資料</td></tr>')+'</tbody>'+foot+'</table>',wrap=x=>'<div class=scroll>'+x+'</div>',cells=list=>list.map(x=>'<td>'+esc(x)+'</td>').join(''),check=(b,m)=>{if(!b)throw Error(m)},copy=structuredClone
+const today=()=>new Date(Date.now()+28800000).toISOString().slice(0,10),num=n=>'<td class=num>'+fmt(n)+'</td>',tag=n=>'<span class=tag>'+esc(n)+'</span>',btn=(t,a,i='',c='')=>'<button type=button class="'+c+'" data-act="'+a+'" data-i="'+esc(i)+'">'+t+'</button>',opts=(list,val)=>list.map(x=>'<option '+(x===val?'selected':'')+' value="'+esc(x)+'">'+esc(x)+'</option>').join(''),field=(label,id,v='',type='text')=>'<label>'+label+'<input id="'+id+'" type="'+type+'" value="'+esc(v)+'"></label>',sel=(label,id,list,v)=>'<label>'+label+'<select id="'+id+'">'+opts(list,v)+'</select></label>',val=id=>$('#'+id).value.trim(),table=(head,rows,foot='')=> '<table class="'+(head[0]==='廠商'?'byVendor':'')+'"><thead><tr>'+head.map(x=>'<th class="'+([...cats,'定檢合計','合計','自檢','負責廠處數','負責總量'].includes(x)?'num':'')+'">'+heading(x)+'</th>').join('')+'</tr></thead><tbody>'+(rows||'<tr><td colspan="'+head.length+'">尚無符合資料</td></tr>')+'</tbody>'+foot+'</table>',wrap=x=>'<div class=scroll>'+x+'</div>',cells=list=>list.map(x=>'<td>'+esc(x)+'</td>').join(''),check=(b,m)=>{if(!b)throw Error(m)},copy=structuredClone
 let cloud,state,rev=0,page=0,submit,filters=['','','','',''],logs=[],busy=false
 const fresh=()=>({plants:[],vendors:[],support:[],snap:{},start:'2026-12-01',end:'2028-11-30',estimate:true,note:'責任廠商工作負荷已滿或無法承攬時，其他合約廠商仍須支援，不得以非責任區為由拒絕。'})
 function error(e){if(modal.open)$('#error').textContent=e.message;else alert(e.message)}
 function open(title,html,fn,caption='儲存'){
- submit=fn;modal.innerHTML='<h2>'+esc(title)+'</h2>'+html+'<p id=error role=alert></p><div class=line><span class=push></span>'+btn('關閉','close')+(fn?btn(caption,'save','','primary'):'')+'</div>';if(!modal.open)modal.showModal()
+ submit=fn;modal.innerHTML='<h2>'+esc(title)+'</h2>'+html+(fn?notes():'')+'<p id=error role=alert></p><div class=line><span class=push></span>'+btn('關閉','close')+(fn?btn(caption,'save','','primary'):'')+'</div>';if(!modal.open)modal.showModal()
 }
 function validate(s){
  const names=new Set(),tax=new Set(),ids=new Set(),ok=n=>Number.isSafeInteger(n)&&n>=0
@@ -29,7 +29,19 @@ async function save(next,action,before,after,reason=''){
  await cloud.write({rev:rev+1,data},{action,detail,reason,date:today()})
  state=next;rev++;modal.close();filters=filters.map(()=>'');render()
 }
-const freq='A　一般重質液（每週）　｜　B　一般輕質液及氣體（每季）　｜　C　難以檢測及無洩漏型式輕質液及氣體（每年）　｜　D　難以檢測及無洩漏型式重質液（每四年）'
+const defaults=['一般重質液（每週）','一般輕質液及氣體（每季）','難以檢測及無洩漏型式輕質液及氣體（每年）','難以檢測及無洩漏型式重質液（每四年）']
+const descriptions=s=>cats.map((_,i)=>s?.descriptions?.[i]||defaults[i])
+function heading(code){
+ const i=cats.indexOf(code)
+ if(i<0)return esc(code)
+ return '<b class=letter>'+code+'</b><span class=desc>'+esc(descriptions(state)[i])+'</span>'
+}
+function notes(){
+ return '<aside class=notes><h2>檢測類別及管理備註</h2><div class=definitions>'+descriptions(state).map((t,i)=>'<div><b>'+cats[i]+'</b><span>'+esc(t)+'</span></div>').join('')+'</div><div class=policy><strong>廠商責任區管理原則</strong><div>'+esc(state.note||'尚無備註')+'</div></div></aside>'
+}
+function editor(){
+ return '<fieldset><legend>檢測類別及管理備註</legend><div class=definitions>'+descriptions(state).map((t,i)=>field(cats[i]+' 類名稱及頻率','desc'+i,t)).join('')+'</div><label>廠商責任區管理原則<textarea id=note>'+esc(state.note)+'</textarea></label></fieldset>'
+}
 const contract=()=> 'RATT084　'+esc(state.start)+' ～ '+esc(state.end)+(state.estimate?'（預估）':'')
 function totals(ps){return [...cats.map((_,i)=>sum(ps.map(p=>p.q[i]))),sum(ps.map(p=>sum(p.q))),sum(ps.map(p=>p.self))]}
 const palette=[
@@ -53,26 +65,26 @@ function filter(){
 }
 function render(){
  const {plants:ps,vendors:vs}=state
- app.innerHTML='<nav>'+tabs.map((t,i)=>btn(t,'tab',i,page===i?'on':'')).join('')+'</nav><div id=view></div><small>雲端版本 '+rev+'　·　EHS 管理者</small>'
+ app.innerHTML='<nav>'+tabs.map((t,i)=>btn(t,'tab',i,page===i?'on':'')).join('')+'</nav><div id=view></div>'+(page===5?'':notes())+'<small>雲端版本 '+rev+'　·　EHS 管理者</small>'
  const view=$('#view')
  if(page<2){
  view.innerHTML=(page?'':'<div class=cards><div class=card>合約廠商<strong>'+vs.filter(v=>v.status!=='停用').length+'</strong>家　<small>含預估 '+vs.filter(v=>v.status==='預估').length+' 家</small></div><div class=card>廠處責任區<strong>'+ps.length+'</strong>處　<small>涵蓋 '+new Set(ps.map(p=>p.area)).size+' 個廠區</small></div></div>')+
- '<div class=line>'+contract()+'<span class=push></span>'+(!rev?btn('首次載入 RATT084.json','seed','','primary'):'')+btn('Excel 匯入','import')+btn('Excel 匯出','export')+btn('PDF 完整總表','print')+btn('＋ 新增廠處','plant',-1,'primary')+'</div><section><div class=filters>'+[areas,[...new Set(ps.map(p=>p.dept))],ps.map(p=>p.name),vs.map(v=>v.name)].map((list,i)=>'<select aria-label="'+['廠區','事業部','廠處','責任廠商'][i]+'"><option value="">全部'+['廠區','事業部','廠處','責任廠商'][i]+'</option>'+opts(list,filters[i])+'</select>').join('')+'<input placeholder="廠名、聯絡人、部門代號" value="'+esc(filters[4])+'">'+btn('清除','clear')+'</div><div class=scroll id=rows></div><p class=tip>點選廠名編輯。表內顯示整廠數量，各廠商分配量請見「廠商資料與負責量」。</p></section><small>'+freq+'</small><p>'+esc(state.note)+'</p>'
+ '<div class=line>'+contract()+'<span class=push></span>'+(!rev?btn('首次載入 RATT084.json','seed','','primary'):'')+btn('Excel 匯入','import')+btn('Excel 匯出','export')+btn('PDF 完整總表','print')+btn('＋ 新增廠處','plant',-1,'primary')+'</div><section><div class=filters>'+[areas,[...new Set(ps.map(p=>p.dept))],ps.map(p=>p.name),vs.map(v=>v.name)].map((list,i)=>'<select aria-label="'+['廠區','事業部','廠處','責任廠商'][i]+'"><option value="">全部'+['廠區','事業部','廠處','責任廠商'][i]+'</option>'+opts(list,filters[i])+'</select>').join('')+'<input placeholder="廠名、聯絡人、部門代號" value="'+esc(filters[4])+'">'+btn('清除','clear')+'</div><div class=scroll id=rows></div><p class=tip>點選廠名編輯。表內顯示整廠數量，各廠商分配量請見「廠商資料與負責量」。</p></section>'
  $$('.filters select,.filters input').forEach((el,i)=>el.oninput=()=>{filters[i]=el.value;filter()});filter()
  }else if(page===2){
  view.innerHTML='<section><div class=line><b>各廠商責任分配</b><span class=push></span>'+btn('＋ 新增廠商','vendor',-1,'primary')+'</div>'+wrap(table(['廠商','統一編號','狀態','負責廠處數',...cats,'負責總量','廠處明細'],vs.map((v,i)=>{
  const list=ps.filter(p=>p.parts.some(r=>r[0]===v.name)),q=cats.map((_,j)=>sum(list.map(p=>p.parts.find(r=>r[0]===v.name)[j+1])))
  return '<tr><td>'+vendorLabel(v.name,i)+'</td>'+cells([v.tax||'待確認',v.status])+num(list.length)+[...q,sum(q)].map(num).join('')+'<td>'+list.map(p=>btn(esc(p.name),'plant',ps.indexOf(p))).join(' ')+'</td></tr>'}).join('')))+'<p>依各類實際分配量統計。共同負責的廠處各計一次，臨時支援不改變責任量。</p></section>'
  }else if(page===3)annual()
- else if(page===4)view.innerHTML='<section><div class=line>'+btn('＋ 登記支援','support','','primary')+esc(state.note)+'</div>'+wrap(table(['支援日期','廠處','原責任廠商','實際承攬廠商','支援原因'],state.support.map(r=>'<tr>'+cells(r.slice(0,2))+'<td>'+r[2].split('、').map(n=>vendorLabel(n)).join(' ')+'</td><td>'+vendorLabel(r[3])+'</td>'+cells(r.slice(4))+'</tr>').join('')))+'</section>'
- else if(page===5)view.innerHTML='<section><h2>中區設備元件 VOCs 檢測預約工程（RATT084）</h2><div class=grid>'+field('合約開始','start',state.start,'date')+field('合約結束','end',state.end,'date')+sel('期間狀態','estimate',['預估','確定'],state.estimate?'預估':'確定')+'</div><p>責任區調度原則與備註</p><textarea id=note>'+esc(state.note)+'</textarea><p>'+freq+'</p>'+btn('儲存合約','contract','','primary')+'</section>'
+ else if(page===4)view.innerHTML='<section><div class=line>'+btn('＋ 登記支援','support','','primary')+'</div>'+wrap(table(['支援日期','廠處','原責任廠商','實際承攬廠商','支援原因'],state.support.map(r=>'<tr>'+cells(r.slice(0,2))+'<td>'+r[2].split('、').map(n=>vendorLabel(n)).join(' ')+'</td><td>'+vendorLabel(r[3])+'</td>'+cells(r.slice(4))+'</tr>').join('')))+'</section>'
+ else if(page===5)view.innerHTML='<section><h2>中區設備元件 VOCs 檢測預約工程（RATT084）</h2><div class=grid>'+field('合約開始','start',state.start,'date')+field('合約結束','end',state.end,'date')+sel('期間狀態','estimate',['預估','確定'],state.estimate?'預估':'確定')+'</div>'+editor()+btn('儲存合約','contract','','primary')+'</section>'
  else {view.innerHTML='<section>讀取歷史版本中…</section>';cloud.history().then(rows=>{logs=rows;view.innerHTML='<section>'+wrap(table(['版本','操作時間','異動','原因','操作人',''],rows.map((r,i)=>'<tr>'+cells([r.rev,r.time?.toDate().toLocaleString('zh-TW',{timeZone:'Asia/Taipei'})||r.date,r.action,r.reason,r.user])+'<td>'+btn('查看前後資料','detail',i)+'</td></tr>').join('')))+'</section>'}).catch(error)}
 }
 const quantity=n=>'<input aria-label="數量" type=number min=0 step=1 value="'+esc(n)+'">',getQ=s=>$$(s+' input').map(x=>x.value===''?NaN:Number(x.value)),active=()=>state.vendors.filter(v=>v.status==='啟用').map(v=>v.name)
 function plant(i){
  const old=state.plants[i],p=old||{q:[0,0,0,0],self:0,parts:[]}
  check(active().length,'請先建立啟用中的廠商')
- open(old?'編輯責任區 · '+p.name:'新增廠處','<div class=grid>'+keys.map((k,j)=>j?field(labels[j],k,p[k]):sel(labels[j],k,areas,p.area)).join('')+'</div><p>法定定檢數量　<small>自檢獨立計算</small></p>'+wrap(table([...cats,'合計','自檢'],'<tr id=base>'+p.q.map(n=>'<td>'+quantity(n)+'</td>').join('')+'<td id=total></td><td>'+quantity(p.self)+'</td></tr>'))+'<div class=line>責任廠商分配 '+btn('＋ 廠商','addpart')+btn('首家承接全部','full')+'</div><div class=scroll><table><thead><tr><th>廠商</th><th>A</th><th>B</th><th>C</th><th>D</th><th></th></tr></thead><tbody id=parts></tbody></table></div><p id=diff></p>'+field('異動原因'+(old?'（必填）':''),'reason')+(old?btn('刪除廠處','deletePlant',i,'warn'):''),()=>{
+ open(old?'編輯責任區 · '+p.name:'新增廠處','<div class=grid>'+keys.map((k,j)=>j?field(labels[j],k,p[k]):sel(labels[j],k,areas,p.area)).join('')+'</div><p>法定定檢數量　<small>自檢獨立計算</small></p>'+wrap(table([...cats,'合計','自檢'],'<tr id=base>'+p.q.map(n=>'<td>'+quantity(n)+'</td>').join('')+'<td id=total></td><td>'+quantity(p.self)+'</td></tr>'))+'<div class=line>責任廠商分配 '+btn('＋ 廠商','addpart')+btn('首家承接全部','full')+'</div><div class=scroll><table><thead><tr><th>廠商</th>'+cats.map(c=>'<th>'+heading(c)+'</th>').join('')+'<th></th></tr></thead><tbody id=parts></tbody></table></div><p id=diff></p>'+field('異動原因'+(old?'（必填）':''),'reason')+(old?btn('刪除廠處','deletePlant',i,'warn'):''),()=>{
  const next=copy(state),q=getQ('#base'),r={...Object.fromEntries(keys.map(k=>[k,val(k)])),self:q.pop(),q,parts:$$('#parts tr').map(tr=>[tr.querySelector('select').value,...[...tr.querySelectorAll('input')].map(x=>x.value===''?NaN:+x.value)])}
  check(!old||val('reason'),'請填寫異動原因');next.plants[old?i:next.plants.length]=r
  return save(next,(old?'修改':'新增')+'廠處 '+r.name,old,r,val('reason'))
@@ -175,7 +187,8 @@ document.addEventListener('click',async e=>{
  if(confirm('確認刪除 '+old.name+'？'))await save(next,'刪除 '+old.name,old,null,isP?val('reason'):'')
  }
  if(a==='contract'){
- const fields=s=>({start:s.start,end:s.end,note:s.note,estimate:s.estimate}),next={...state,start:val('start'),end:val('end'),note:val('note'),estimate:val('estimate')==='預估'}
+ const fields=s=>({start:s.start,end:s.end,note:s.note,descriptions:descriptions(s),estimate:s.estimate}),next={...state,start:val('start'),end:val('end'),note:val('note'),descriptions:cats.map((_,i)=>val('desc'+i)),estimate:val('estimate')==='預估'}
+ check(next.descriptions.every(Boolean),'請填妥四個類別的名稱及頻率')
  await save(next,'修改合約',fields(state),fields(next))
  }
  if(a==='snapshot'){
@@ -188,7 +201,7 @@ document.addEventListener('click',async e=>{
  const f=document.createElement('input');f.type='file';f.accept=a==='seed'?'.json':'.xlsx';f.onchange=()=>{if(f.files[0])loadFile(f.files[0],a==='seed').catch(error)};f.click()
  }
  if(a==='print'){
- $('#print').innerHTML='<h2>中區設備元件 VOCs 檢測工程廠商責任區</h2><p>'+contract()+'　廠商分配依 A／B／C／D 排列</p>'+grid(state.plants,true)+'<p>'+freq+'</p>'+esc(state.note);window.print()
+ $('#print').innerHTML='<h2>中區設備元件 VOCs 檢測工程廠商責任區</h2><p>'+contract()+'　廠商分配依 A／B／C／D 排列</p>'+grid(state.plants,true)+notes();window.print()
  }
  if(a==='login')await cloud.login()
  }catch(err){error(err)}finally{busy=false;b.disabled=false}

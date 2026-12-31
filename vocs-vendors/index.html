@@ -31,7 +31,40 @@ button.vendor:hover{outline:2px solid currentColor}
 @media(max-width:650px){nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}nav button{padding:8px 2px;font-size:16px;height:100%}nav button:last-child{grid-column:span 2}}
 }
 dialog th,dialog td,th.num,td.num,#base td,#parts td:not(:first-child),dialog input[type=number]{text-align:center;font-variant-numeric:tabular-nums}
+
+.letter,.desc{display:block;text-align:center}
+.letter{font-size:17px;line-height:1.25}
+.desc{font-size:14px;font-weight:500;white-space:normal;line-height:1.36;overflow-wrap:anywhere;margin:4px auto 0;max-width:12em;color:#e0f4f2}
+.notes,fieldset{margin:16px 0;padding:16px 20px;background:#fff;border:1px solid #c8ddda;border-left:4px solid #087568;border-radius:10px;font-size:17px;min-width:0;overflow-wrap:anywhere}
+.notes h2,legend{color:#10574f;font-size:19px;font-weight:bold;margin:0 0 10px}
+.definitions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 20px}
+.definitions>div{display:flex;align-items:baseline;gap:10px}
+.definitions b{flex:none;background:#def2ed;color:#076458;text-align:center;border-radius:6px;font-size:16px;width:30px;line-height:30px}
+.policy,fieldset>label{margin-top:14px;border-top:1px solid #dbe9e7;padding-top:10px;white-space:pre-wrap}
+.policy strong{color:#10574f}
+fieldset label,fieldset input{min-width:0;width:100%}
+@media screen{
+#view table,dialog table{font-size:15px}
+#rows th:nth-child(4){width:15%}
+#rows th:nth-child(6){width:10%}
+#rows th:nth-child(7){width:7%}
+#rows th:nth-child(8){width:8%}
+#rows th:nth-child(9),#rows th:nth-child(10){width:10%}
+#rows th:nth-child(11){width:8%}
+#rows th:nth-child(12){width:8%}
+#rows th:last-child{width:9%}
+#rows th,#rows td{padding:9px 4px}
+#rows td.num,#rows tfoot .num{white-space:nowrap}
+.byVendor .desc{width:8em}
+.byVendor td:last-child{min-width:150px}
+dialog .desc{width:8em}
+dialog .notes{font-size:16px}
+@media(max-width:850px){.definitions{grid-template-columns:1fr}.notes,fieldset{padding:12px;font-size:16px}}
+}
+@media print{.desc,.letter,.notes,.notes h2,.definitions b{color:black;font-size:10pt}.notes{break-inside:avoid;padding:6px;margin:8px 0}.policy{margin-top:5px;padding-top:4px}.definitions{gap:3px 8px}.definitions b{line-height:1.3}}
+@media screen{th:has(.letter){vertical-align:top;border-inline-start:1px solid #ffffff30}.desc{text-wrap:balance}th:has(.letter)+th:not(:has(.letter)){border-inline-start:1px solid #ffffff30}}
+@media print{#print th,#print td,#print small{font-size:9pt;padding:2px 4px;line-height:1.3}#print h2,#print p{margin:4px 0}#print .notes{line-height:1.3}#print th .desc{font-size:9pt;max-width:9em}}
 </style>
-<header><a href="../index.html#environment"><b>EHS</b>　／　環保管理</a><span class="push">RATT084　·　R0.2</span><button id="out" hidden>登出</button></header>
+<header><a href="../index.html#environment"><b>EHS</b>　／　環保管理</a><span class="push">RATT084　·　R0.3</span><button id="out" hidden>登出</button></header>
 <main><h1>設備元件 VOCs 檢測廠商管理系統</h1><div id="app"><section>正在連接 EHS 登入服務…</section></div></main><dialog id="modal"></dialog><div id="print"></div>
-<script src="exceljs.min.js"></script><script type=module src="main.js?v=r02"></script></html>
+<script src="exceljs.min.js"></script><script type=module src="main.js?v=r03"></script></html>

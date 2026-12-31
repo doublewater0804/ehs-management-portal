@@ -1,5 +1,6 @@
 // Preserve existing registrations; add plant turnaround R0.1.
 const registrations = [
+  {id:"vocs-vendors",title:"設備元件 VOCs 檢測廠商管理系統",description:"查詢廠處責任區、各廠商分配量、年度差異與支援紀錄。",href:"vocs-vendors/index.html?v=r01",category:"environment",order:86,visible:true,favorite:false},
   {id:"osh-audit",title:"職業安全衛生管理計畫查核基準及配分",description:"管理分工、查核重點與配分，查詢各年度季別預定及已完成紀錄。",href:"osh-audit/index.html?v=r01",category:"safety",order:59,visible:true,favorite:false},
   {id:"ml-safety",title:"麥寮工安組業務分工",description:"查詢督導廠處、個人重點業務及備註，比較歷次分工並匯出報表。",href:"ml-safety/index.html?v=r01",category:"safety",order:58,visible:true,favorite:false},
   {id: "plant-turnaround-management-r01", title: "生產廠定檢（工檢）工安業務管理系統", description: "年度定檢工安業務執行總表、預計及實際日期管制、定檢時程及年度備註。", href: "plant-turnaround-management/index.html?v=r01", category: "general", order: 57, visible: true, favorite: false},
